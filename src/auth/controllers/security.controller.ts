@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { SecurityFacade } from '../services/security.facade';
 import { AccountFacade } from '../services/account.facade';
-import type { VerifyEmailDto } from '@ROTA-TCC/types';
+import { VerifyEmailDto } from '../dtos/auth.dto';
 import {
   ApiTags,
   ApiOperation,

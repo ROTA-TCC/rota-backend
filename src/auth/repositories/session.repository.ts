@@ -21,6 +21,7 @@ export class SessionRepository {
         refreshToken: schema.sessions.refreshToken,
         ipAddress: schema.sessions.ipAddress,
         userAgent: schema.sessions.userAgent,
+        deviceId: schema.sessions.deviceId,
         expiresAt: schema.sessions.expiresAt,
         createdAt: schema.sessions.createdAt,
         updatedAt: schema.sessions.updatedAt,
@@ -46,6 +47,7 @@ export class SessionRepository {
       .select({
         id: schema.sessions.id,
         userAgent: schema.sessions.userAgent,
+        deviceId: schema.sessions.deviceId,
         ipAddress: schema.sessions.ipAddress,
         createdAt: schema.sessions.createdAt,
         updatedAt: schema.sessions.updatedAt,

@@ -3,6 +3,7 @@ import {
   Get,
   Delete,
   Param,
+  UnauthorizedException,
   UseGuards,
   Request as NestRequest,
   UseInterceptors,
@@ -25,6 +26,7 @@ class SessionResponse {
   id: string;
   ipAddress: string;
   userAgent: string;
+  deviceId: string | null;
   lastActive: Date;
   isCurrent: boolean;
 }
@@ -60,6 +62,12 @@ export class SessionController {
   })
   @ApiOkResponse({ description: 'Demais sessões revogadas.' })
   async revokeAllOthers(@NestRequest() req: Request) {
+    if (!req.user.sessionId) {
+      throw new UnauthorizedException(
+        'Sessão sem identificador. Faça login novamente.',
+      );
+    }
+
     return this.sessionService.revokeAllOthers(
       req.user.sub,
       req.user.sessionId,

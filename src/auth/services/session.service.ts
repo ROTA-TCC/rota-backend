@@ -8,6 +8,11 @@ import { IpAddress } from '../../common/domain/value-objects/ip-address.vo';
 import { UserAgent } from '../../common/domain/value-objects/user-agent.vo';
 
 import { SessionRepository } from '../repositories/session.repository';
+import {
+  ACCESS_TOKEN_AUDIENCE,
+  ACCESS_TOKEN_EXPIRES_IN,
+  ACCESS_TOKEN_TYPE,
+} from '../constants/auth-token.constants';
 
 @Injectable()
 export class SessionService {
@@ -27,15 +32,17 @@ export class SessionService {
     rememberMe: boolean,
     role: string,
     isVerified: boolean,
+    deviceId?: string,
   ) {
     const expiresAt = this.calculateExpiration(rememberMe);
     const refreshToken = nanoid(64);
 
-    await this.repository.create({
+    const session = await this.repository.create({
       userId,
       refreshToken,
       ipAddress: new IpAddress(ipAddress).toString(),
       userAgent: new UserAgent(userAgent).toString(),
+      deviceId: deviceId?.trim() || null,
       expiresAt,
     });
 
@@ -47,19 +54,30 @@ export class SessionService {
 
     return {
       accessToken: this.jwtService.sign(
-        { sub: userId, role, isVerified },
-        { secret, expiresIn: '15m' },
+        {
+          sub: userId,
+          role,
+          isVerified,
+          sid: session?.id,
+          typ: ACCESS_TOKEN_TYPE,
+        },
+        {
+          secret,
+          expiresIn: ACCESS_TOKEN_EXPIRES_IN,
+          audience: ACCESS_TOKEN_AUDIENCE,
+        },
       ),
       refreshToken,
       expiresAt,
     };
   }
 
-  async refresh(oldToken: string, userAgent: string) {
+  async refresh(oldToken: string, userAgent: string, deviceId?: string) {
     const session = await this.repository.findUniqueWithUser(oldToken);
     SessionValidatorPolicy.validate(
       session,
       new UserAgent(userAgent).toString(),
+      deviceId?.trim(),
     );
 
     const newRefreshToken = nanoid(64);
@@ -84,8 +102,14 @@ export class SessionService {
           sub: session.userId,
           role: user?.role,
           isVerified: user?.isVerified,
+          sid: session.id,
+          typ: ACCESS_TOKEN_TYPE,
         },
-        { secret, expiresIn: '15m' },
+        {
+          secret,
+          expiresIn: ACCESS_TOKEN_EXPIRES_IN,
+          audience: ACCESS_TOKEN_AUDIENCE,
+        },
       ),
       refreshToken: newRefreshToken,
       expiresAt,
@@ -104,6 +128,10 @@ export class SessionService {
 
   async revokeSession(sessionId: string, userId: string) {
     return this.repository.delete(sessionId, userId);
+  }
+
+  async revokeByToken(refreshToken: string) {
+    return this.repository.deleteManyByToken(refreshToken);
   }
   async revokeAllOthers(userId: string, currentSessionId: string) {
     return this.repository.deleteOthers(userId, currentSessionId);

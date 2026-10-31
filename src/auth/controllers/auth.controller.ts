@@ -1,12 +1,14 @@
 import { Controller, Post, Body, UseInterceptors } from '@nestjs/common';
 import { AuthFacade } from '../services/auth.facade';
 import { AccountFacade } from '../services/account.facade';
-import type { LoginDto, RegisterDto, TwoFactorVerifyDto } from '@ROTA-TCC/types';
+import { LoginDto, RegisterDto, TwoFactorVerifyDto } from '../dtos/auth.dto';
 import { SetCookieInterceptor } from '../interceptors/set-cookie.interceptor';
 import { TransformInterceptor } from '../../common/interceptors/transform.interceptor';
 import { RefreshToken } from '../decorators/refresh-token.decorator';
+import { DeviceId } from '../decorators/device-id.decorator';
 import { IpAddress } from '../decorators/ip-address.decorator';
 import { UserAgent } from '../decorators/user-agent.decorator';
+import { RefreshTokenDto } from '../dtos/refresh-token.dto';
 import {
   ApiTags,
   ApiOperation,
@@ -16,13 +18,26 @@ import {
   ApiOkResponse,
   ApiCreatedResponse,
   ApiResponse,
+  ApiHeader,
+  ApiBody,
+  ApiCookieAuth,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { AuthResponse as AuthResponseType, TwoFactorRequiredResponse as TwoFactorRequiredResponseType } from '@ROTA-TCC/types';
-
-import { AuthResponse, TwoFactorRequiredResponse } from '@ROTA-TCC/types';
 
 @ApiTags('Autenticação')
+@ApiHeader({
+  name: 'X-Client-Type',
+  required: false,
+  description:
+    'Tipo do cliente. Use "mobile" para receber o refresh token no corpo.',
+  enum: ['web', 'mobile'],
+})
+@ApiHeader({
+  name: 'X-Device-Id',
+  required: false,
+  description:
+    'Identificador estável do dispositivo, usado na validação da sessão.',
+})
 @Controller('auth')
 @UseInterceptors(TransformInterceptor, SetCookieInterceptor)
 export class AuthController {
@@ -64,25 +79,39 @@ export class AuthController {
     @Body() credentials: LoginDto,
     @IpAddress() ipAddress: string,
     @UserAgent() userAgent: string,
+    @DeviceId() deviceId?: string,
   ) {
-    return this.authFacade.login(credentials, ipAddress, userAgent);
+    return this.authFacade.login(credentials, ipAddress, userAgent, deviceId);
   }
 
   @Post('refresh')
   @ApiOperation({ summary: 'Atualizar token de acesso' })
+  @ApiCookieAuth('refreshToken')
+  @ApiBody({ type: RefreshTokenDto, required: false })
   @ApiOkResponse({ description: 'Token atualizado com sucesso.' })
   @ApiUnauthorizedResponse({
     description: 'Refresh Token inválido ou expirado.',
   })
-  async refresh(@RefreshToken() token: string, @UserAgent() userAgent: string) {
-    return this.authFacade.refresh(token, userAgent);
+  async refresh(
+    @Body() body: RefreshTokenDto,
+    @RefreshToken() token: string | undefined,
+    @UserAgent() userAgent: string,
+    @DeviceId() deviceId?: string,
+  ) {
+    return this.authFacade.refresh(
+      token ?? body?.refreshToken,
+      userAgent,
+      deviceId,
+    );
   }
 
   @Post('logout')
   @ApiOperation({ summary: 'Encerrar sessão' })
+  @ApiCookieAuth('refreshToken')
+  @ApiBody({ type: RefreshTokenDto, required: false })
   @ApiOkResponse({ description: 'Logout realizado com sucesso.' })
-  async logout(@RefreshToken() token: string) {
-    return this.authFacade.logout(token);
+  async logout(@Body() body: RefreshTokenDto, @RefreshToken() token?: string) {
+    return this.authFacade.logout(token ?? body?.refreshToken);
   }
 
   @Post('verify-2fa')
@@ -97,12 +126,14 @@ export class AuthController {
     @Body() verifyDto: TwoFactorVerifyDto,
     @IpAddress() ipAddress: string,
     @UserAgent() userAgent: string,
+    @DeviceId() deviceId?: string,
   ) {
     return this.authFacade.verify2fa(
       verifyDto.partialToken,
       verifyDto.code,
       ipAddress,
       userAgent,
+      deviceId,
     );
   }
 }

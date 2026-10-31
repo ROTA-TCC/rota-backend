@@ -12,6 +12,8 @@ import { PasswordController } from './controllers/password.controller';
 import { SecurityController } from './controllers/security.controller';
 import { SessionController } from './controllers/session.controller';
 import { ConfigController } from './controllers/config.controller';
+import { OAuthController } from './controllers/oauth.controller';
+import { SocialAuthController } from './controllers/social-auth.controller';
 import { UsersModule } from '../users/users.module';
 import { PasswordResetRepository } from './repositories/password-reset.repository';
 import { TwoFactorService } from './services/two-factor.service';
@@ -34,6 +36,15 @@ import { VerifyEmailUseCase } from './use-cases/verify-email.use-case';
 import { RequestPasswordResetUseCase } from './use-cases/request-password-reset.use-case';
 import { ResetPasswordUseCase } from './use-cases/reset-password.use-case';
 import { VerifyTwoFactorUseCase } from './use-cases/verify-2fa.use-case';
+import { UserIdentityRepository } from './repositories/user-identity.repository';
+import { OAuthStateService } from './oauth/oauth-state.service';
+import { OAuthCookieService } from './oauth/oauth-cookie.service';
+import { OAuthProviderRegistry } from './oauth/oauth-provider.registry';
+import { OAuthAccountResolverService } from './oauth/oauth-account-resolver.service';
+import { GoogleOAuthProvider } from './oauth/providers/google-oauth.provider';
+import { FacebookOAuthProvider } from './oauth/providers/facebook-oauth.provider';
+import { SessionIssuerService } from './services/session-issuer.service';
+import { SocialAuthFacade } from './services/social-auth.facade';
 
 @Module({
   imports: [
@@ -75,6 +86,8 @@ import { VerifyTwoFactorUseCase } from './use-cases/verify-2fa.use-case';
     SecurityController,
     SessionController,
     ConfigController,
+    OAuthController,
+    SocialAuthController,
   ],
   providers: [
     AuthFacade,
@@ -98,6 +111,15 @@ import { VerifyTwoFactorUseCase } from './use-cases/verify-2fa.use-case';
     EmailTwoFactorStrategy,
     JwtStrategy,
     JwtAuthGuard,
+    UserIdentityRepository,
+    OAuthStateService,
+    OAuthCookieService,
+    OAuthProviderRegistry,
+    OAuthAccountResolverService,
+    GoogleOAuthProvider,
+    FacebookOAuthProvider,
+    SessionIssuerService,
+    SocialAuthFacade,
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,

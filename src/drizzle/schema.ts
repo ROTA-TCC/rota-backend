@@ -1,4 +1,15 @@
-import { pgTable, text, integer, doublePrecision, timestamp, boolean, jsonb, pgEnum } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  text,
+  integer,
+  doublePrecision,
+  timestamp,
+  boolean,
+  jsonb,
+  pgEnum,
+  index,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { geometry } from 'drizzle-orm/pg-core'; // Or equivalent custom type definition if not native
 import { sql } from 'drizzle-orm';
 
@@ -10,11 +21,14 @@ export const transactionTypeEnum = pgEnum('TransactionType', ['PLAN_SUBSCRIPTION
 export type TransactionType = typeof transactionTypeEnum.enumValues[number];
 export const transactionStatusEnum = pgEnum('TransactionStatus', ['PENDING', 'PAID', 'CANCELLED', 'EXPIRED', 'REFUNDED']);
 
+export const oauthProviderEnum = pgEnum('OAuthProvider', ['GOOGLE', 'FACEBOOK']);
+export type OAuthProvider = typeof oauthProviderEnum.enumValues[number];
+
 export const users = pgTable('User', {
   id: text('id').primaryKey().default(sql`gen_random_uuid()`),
   alias: text('alias').notNull().unique(),
   email: text('email').notNull().unique(),
-  password: text('password').notNull(),
+  password: text('password'),
   role: text('role').default('FULL').notNull(),
   plan: planEnum('plan').default('GRATIS').notNull(),
   isVerified: boolean('isVerified').default(false).notNull(),
@@ -24,6 +38,31 @@ export const users = pgTable('User', {
   verificationToken: text('verificationToken').unique(),
   createdAt: timestamp('createdAt').defaultNow().notNull(),
 });
+
+export const userIdentity = pgTable(
+  'UserIdentity',
+  {
+    id: text('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: text('userId')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: oauthProviderEnum('provider').notNull(),
+    providerAccountId: text('providerAccountId').notNull(),
+    providerEmail: text('providerEmail'),
+    emailVerified: boolean('emailVerified').default(false).notNull(),
+    createdAt: timestamp('createdAt').defaultNow().notNull(),
+    updatedAt: timestamp('updatedAt').defaultNow().notNull(),
+  },
+  (table) => ({
+    providerAccountUnique: uniqueIndex(
+      'UserIdentity_provider_account_unique',
+    ).on(table.provider, table.providerAccountId),
+    userProviderUnique: uniqueIndex(
+      'UserIdentity_user_provider_unique',
+    ).on(table.userId, table.provider),
+    userIdIndex: index('UserIdentity_userId_index').on(table.userId),
+  }),
+);
 
 export const profiles = pgTable('profiles', {
   id: text('id')
@@ -69,6 +108,7 @@ export const sessions = pgTable('Session', {
   refreshToken: text('refreshToken').notNull().unique(),
   ipAddress: text('ipAddress').notNull(),
   userAgent: text('userAgent').notNull(),
+  deviceId: text('deviceId'),
   expiresAt: timestamp('expiresAt').notNull(),
   createdAt: timestamp('createdAt').defaultNow().notNull(),
   updatedAt: timestamp('updatedAt').defaultNow().notNull(),

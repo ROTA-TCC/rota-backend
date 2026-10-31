@@ -1,15 +1,18 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { LoginUserUseCase } from '../use-cases/login-user.use-case';
 import { SessionService } from '../services/session.service';
-import { AuthMapper } from '../mappers/auth.mapper';
+import {
+  AuthMapper,
+  AuthResponseWithRefreshToken,
+} from '../mappers/auth.mapper';
 import { TwoFactorService } from '../services/two-factor.service';
 import { UsersService } from '../../users/services/users.service';
 
-import { 
-  LoginDto, 
-  AuthenticatedUser, 
-  AuthRefreshResponse 
-} from '@ROTA-TCC/types';
+import { LoginDto } from '@ROTA-TCC/types';
+
+type AuthRefreshResponse = AuthResponseWithRefreshToken & {
+  message: string;
+};
 
 @Injectable()
 export class AuthFacade {
@@ -21,11 +24,17 @@ export class AuthFacade {
     private readonly userService: UsersService,
   ) {}
 
-  async login(credentials: LoginDto, ipAddress: string, userAgent: string) {
+  async login(
+    credentials: LoginDto,
+    ipAddress: string,
+    userAgent: string,
+    deviceId?: string,
+  ) {
     const authResult = await this.loginUserUseCase.execute(
       credentials,
       ipAddress,
       userAgent,
+      deviceId,
     );
 
     if (authResult.requires2fa) {
@@ -47,38 +56,50 @@ export class AuthFacade {
       !!credentials.rememberMe,
       user.role,
       user.isVerified,
+      deviceId,
     );
 
-    const response = this.authMapper.toAuthResponse(
-      user as AuthenticatedUser,
-      session,
-    );
+    const response = this.authMapper.toAuthResponse(user, session);
 
     return { ...response, message: 'Login successful' };
   }
 
-    async refresh(
-    token: string,
+  async refresh(
+    token: string | undefined,
     userAgent: string,
+    deviceId?: string,
   ): Promise<AuthRefreshResponse> {
     if (!token) {
       throw new UnauthorizedException('Refresh token is required');
     }
 
-    const response = await this.sessionService.refresh(token, userAgent);
+    const response = await this.sessionService.refresh(
+      token,
+      userAgent,
+      deviceId,
+    );
+
+    if (!response.user) {
+      throw new UnauthorizedException('Sessão inválida ou token já utilizado');
+    }
 
     return {
-      ...response,
+      accessToken: response.accessToken,
+      refreshToken: response.refreshToken,
       user: this.authMapper.toUserResponse(response.user),
       message: 'Token refreshed successfully',
     };
   }
 
-  async logout(token: string) {
+  async logout(token?: string) {
     if (token) {
-      await this.sessionService.revokeSession(token, '');
+      await this.sessionService.revokeByToken(token);
     }
-    return { message: 'Logged out successfully' };
+
+    return {
+      message: 'Logged out successfully',
+      clearCookie: true,
+    };
   }
 
   async verify2fa(
@@ -86,10 +107,10 @@ export class AuthFacade {
     code: string,
     ipAddress: string,
     userAgent: string,
+    deviceId?: string,
   ) {
-    const twoFactorServiceAny = this.twoFactorService as any;
-    const user = await twoFactorServiceAny.verifyPartialToken(partialToken);
-    await twoFactorServiceAny.validateCode(user.id, code);
+    const user = await this.twoFactorService.verifyPartialToken(partialToken);
+    await this.twoFactorService.validateCode(user.id, code);
 
     const session = await this.sessionService.create(
       user.id,
@@ -98,12 +119,10 @@ export class AuthFacade {
       false,
       user.role,
       user.isVerified,
+      deviceId,
     );
 
-    const response = this.authMapper.toAuthResponse(
-      user as AuthenticatedUser,
-      session,
-    );
+    const response = this.authMapper.toAuthResponse(user, session);
 
     return { ...response, message: '2FA verification successful' };
   }
