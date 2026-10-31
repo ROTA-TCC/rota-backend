@@ -43,7 +43,6 @@ export class SetCookieInterceptor implements NestInterceptor {
 
         if (data.refreshToken) {
           if (isMobile) {
-            // Clientes mobile gerenciam o refresh token no corpo da resposta.
             delete data.expiresAt;
           } else {
             response.cookie(REFRESH_TOKEN_COOKIE, data.refreshToken, {

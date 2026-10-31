@@ -10,10 +10,9 @@ import {
   index,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { geometry } from 'drizzle-orm/pg-core'; // Or equivalent custom type definition if not native
+import { geometry } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
-// Enums
 export const planEnum = pgEnum('Plan', ['GRATIS', 'PRO']);
 export type Plan = typeof planEnum.enumValues[number];
 

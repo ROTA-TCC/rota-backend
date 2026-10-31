@@ -22,7 +22,7 @@ describe('PaymentService', () => {
           },
         },
         {
-          provide: 'PRISMA_SERVICE', // Assuming prisma mock provider
+          provide: 'PRISMA_SERVICE',
           useValue: {
             user: { findUnique: jest.fn() },
             transaction: { create: jest.fn() },
@@ -45,8 +45,6 @@ describe('PaymentService', () => {
   });
 
   it('should create a checkout for a plan', async () => {
-    // Assuming a global 'prisma' mock or similar is available in the test context.
-    // If it's failing, we might need to adjust the test setup.
     (global as any).prisma = {
         user: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', email: 'a@b.com' }) },
         transaction: { create: jest.fn().mockResolvedValue({ id: 't1' }) },

@@ -7,6 +7,6 @@ export default defineConfig({
   dbCredentials: {
     url: process.env.DATABASE_URL!,
   },
-  // Ignora tabelas internas criadas pela extensão PostGIS
+
   tablesFilter: ['!spatial_ref_sys', '!geography_columns', '!geometry_columns'],
 });

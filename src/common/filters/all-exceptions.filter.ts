@@ -40,7 +40,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message = responseBody.message || exception.message;
       errorCode = responseBody.error || 'HTTP_ERROR';
     } else if ((exception as any)?.code && (exception as any)?.code.startsWith('23')) {
-      // Postgres error codes starting with 23 are constraint violations
+      // Os códigos de erro do Postgres que começam com 23 indicam violações de restrições.
       const error = exception as any;
       switch (error.code) {
         case '23505':
