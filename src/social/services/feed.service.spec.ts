@@ -22,6 +22,7 @@ const activityRow: FeedRow = {
   club: null,
   activity: {
     id: 'run-1',
+    sportType: 'RUN',
     startTime: createdAt,
     endTime: new Date('2026-01-10T12:40:00.000Z'),
     durationSeconds: 2400,
@@ -118,6 +119,21 @@ describe('FeedService', () => {
     expect(repository.findSavedRows).toHaveBeenCalledWith('viewer-1', 10, 0);
     expect(cards).toHaveLength(1);
     expect(cards[0].viewer.saved).toBe(true);
+  });
+
+  it('mostra Pedalada quando a atividade é de bicicleta', async () => {
+    repository.findFeedRows.mockResolvedValueOnce([
+      {
+        ...activityRow,
+        activity: { ...activityRow.activity!, sportType: 'BIKE' },
+      },
+    ]);
+
+    const [card] = await service.getFeed('viewer-1', { scope: 'all' });
+    expect(card.activity).toMatchObject({
+      type: 'Pedalada',
+      sportType: 'BIKE',
+    });
   });
 
   it('devolve o clube no card e suporta o feed por clube', async () => {

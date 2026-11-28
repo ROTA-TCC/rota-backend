@@ -7,6 +7,7 @@ export interface FeedAuthor {
 
 export interface FeedActivity {
   id: string;
+  sportType: 'RUN' | 'BIKE';
   startTime: Date;
   endTime: Date;
   durationSeconds: number;

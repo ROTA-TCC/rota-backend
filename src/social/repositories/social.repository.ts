@@ -121,6 +121,7 @@ export class SocialRepository {
         avatarUrl: schema.profiles.avatarUrl,
         bio: schema.profiles.bio,
         runId: schema.runs.id,
+        runType: schema.runs.type,
         startTime: schema.runs.startTime,
         endTime: schema.runs.endTime,
         durationSeconds: schema.runs.durationSeconds,
@@ -170,8 +171,9 @@ export class SocialRepository {
         : null,
       activity: row.runId
         ? {
-            // O left join só devolve runId quando a corrida existe.
+            // O left join só devolve runId quando a atividade existe.
             id: row.runId,
+            sportType: row.runType ?? 'RUN',
             startTime: row.startTime!,
             endTime: row.endTime!,
             durationSeconds: row.durationSeconds!,

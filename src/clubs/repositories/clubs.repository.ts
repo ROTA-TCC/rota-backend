@@ -141,6 +141,7 @@ export class ClubsRepository {
       .where(
         and(
           eq(schema.clubMembers.clubId, clubId),
+          eq(schema.runs.type, 'RUN'),
           gte(schema.runs.startTime, from),
           lte(schema.runs.startTime, to),
         ),
@@ -201,7 +202,10 @@ export class ClubsRepository {
     limit: number,
     offset: number,
   ) {
-    const runConditions = [eq(schema.runs.userId, schema.users.id)];
+    const runConditions = [
+      eq(schema.runs.userId, schema.users.id),
+      eq(schema.runs.type, 'RUN'),
+    ];
     if (since) runConditions.push(gte(schema.runs.startTime, since));
 
     return this.db

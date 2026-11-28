@@ -1,0 +1,109 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { SQL, and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { DRIZZLE } from '../../drizzle/drizzle.module';
+import * as schema from '../../drizzle/schema';
+
+type Db = NodePgDatabase<typeof schema>;
+type ActivityType = schema.ActivityType;
+type GoalScope = schema.GoalScope;
+type GoalPeriod = schema.GoalPeriod;
+
+@Injectable()
+export class ActivitiesRepository {
+  constructor(@Inject(DRIZZLE) private readonly db: Db) {}
+
+  async create(values: typeof schema.runs.$inferInsert) {
+    const [row] = await this.db.insert(schema.runs).values(values).returning();
+    return row;
+  }
+
+  async findLatestByType(userId: string, type: ActivityType) {
+    const [row] = await this.db
+      .select({
+        id: schema.runs.id,
+        type: schema.runs.type,
+        startTime: schema.runs.startTime,
+        endTime: schema.runs.endTime,
+        durationSeconds: schema.runs.durationSeconds,
+        distanceMeters: schema.runs.distanceMeters,
+        averagePace: schema.runs.averagePace,
+        calories: schema.runs.calories,
+      })
+      .from(schema.runs)
+      .where(and(eq(schema.runs.userId, userId), eq(schema.runs.type, type)))
+      .orderBy(desc(schema.runs.startTime))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async listByType(
+    userId: string,
+    type: ActivityType,
+    limit: number,
+    offset: number,
+  ) {
+    return this.db
+      .select({
+        id: schema.runs.id,
+        type: schema.runs.type,
+        startTime: schema.runs.startTime,
+        endTime: schema.runs.endTime,
+        durationSeconds: schema.runs.durationSeconds,
+        distanceMeters: schema.runs.distanceMeters,
+        averagePace: schema.runs.averagePace,
+        calories: schema.runs.calories,
+      })
+      .from(schema.runs)
+      .where(and(eq(schema.runs.userId, userId), eq(schema.runs.type, type)))
+      .orderBy(desc(schema.runs.startTime))
+      .limit(limit)
+      .offset(offset);
+  }
+
+  /* ------------------------------- Metas ------------------------------- */
+
+  async upsertGoal(values: typeof schema.goals.$inferInsert) {
+    const [row] = await this.db.insert(schema.goals).values(values).returning();
+    return row;
+  }
+
+  async findGoal(userId: string, scope: GoalScope, period: GoalPeriod) {
+    const [row] = await this.db
+      .select()
+      .from(schema.goals)
+      .where(
+        and(
+          eq(schema.goals.userId, userId),
+          eq(schema.goals.scope, scope),
+          eq(schema.goals.period, period),
+        ),
+      )
+      .orderBy(desc(schema.goals.createdAt))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async countWorkouts(
+    userId: string,
+    scope: GoalScope,
+    from: Date,
+    to: Date,
+  ): Promise<number> {
+    const conditions: SQL[] = [
+      eq(schema.runs.userId, userId),
+      gte(schema.runs.startTime, from),
+      lte(schema.runs.startTime, to),
+    ];
+
+    if (scope !== 'ALL') {
+      conditions.push(eq(schema.runs.type, scope));
+    }
+
+    const [row] = await this.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(schema.runs)
+      .where(and(...conditions));
+    return Number(row?.total ?? 0);
+  }
+}

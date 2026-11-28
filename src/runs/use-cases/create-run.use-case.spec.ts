@@ -1,0 +1,98 @@
+jest.mock('../repositories/runs.repository', () => ({
+  RunsRepository: class RunsRepository {},
+}));
+
+import { Test, TestingModule } from '@nestjs/testing';
+import { CreateRunUseCase } from './create-run.use-case';
+import { RunsRepository } from '../repositories/runs.repository';
+import { CreateRunDto } from '../dtos/create-run.dto';
+import type { CreateRunData } from '../repositories/runs.repository';
+import type { RunTrackpointLike } from '../utils/run-details.util';
+import { PointsService } from '../../ranking/services/points.service';
+
+describe('CreateRunUseCase', () => {
+  let useCase: CreateRunUseCase;
+
+  const create = jest.fn<
+    Promise<unknown>,
+    [CreateRunData, RunTrackpointLike[]]
+  >();
+
+  beforeEach(async () => {
+    create.mockReset().mockResolvedValue({ id: 'run-1' });
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        CreateRunUseCase,
+        { provide: RunsRepository, useValue: { create } },
+        {
+          provide: PointsService,
+          useValue: { awardForActivity: jest.fn() },
+        },
+      ],
+    }).compile();
+
+    useCase = module.get<CreateRunUseCase>(CreateRunUseCase);
+  });
+
+  it('stores the activity details and converts trackpoints for the repository', async () => {
+    const dto = {
+      startTime: '2026-11-27T08:00:00.000Z',
+      endTime: '2026-11-27T08:28:45.000Z',
+      durationSeconds: 1725,
+      distanceMeters: 5200,
+      calories: 320,
+      title: 'Corrida Matinal',
+      locationName: 'Parque Ibirapuera',
+      locationImageUrl: 'https://example.com/ibirapuera.jpg',
+      averageHeartRate: 152,
+      averageCadence: 168,
+      elevationGain: 45,
+      notes: 'Corrida leve no parque',
+      trackpoints: [
+        {
+          latitude: -23.5874,
+          longitude: -46.6576,
+          altitude: 70,
+          speedMps: 3,
+          recordedAt: '2026-11-27T08:00:00.000Z',
+        },
+        {
+          latitude: -23.5874,
+          longitude: -46.6567,
+          altitude: 75,
+          speedMps: 3.2,
+          recordedAt: '2026-11-27T08:00:30.000Z',
+        },
+      ],
+    } as CreateRunDto;
+
+    await useCase.execute('user-1', dto);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    const [runData, trackpoints] = create.mock.calls[0];
+
+    expect(runData).toMatchObject({
+      userId: 'user-1',
+      durationSeconds: 1725,
+      distanceMeters: 5200,
+      calories: 320,
+      title: 'Corrida Matinal',
+      locationName: 'Parque Ibirapuera',
+      locationImageUrl: 'https://example.com/ibirapuera.jpg',
+      averageHeartRate: 152,
+      averageCadence: 168,
+      elevationGain: 45,
+      notes: 'Corrida leve no parque',
+    });
+    expect(runData.averagePace).toBeCloseTo(1725 / 60 / 5.2, 5);
+    expect(trackpoints).toHaveLength(2);
+    expect(trackpoints[0]).toEqual({
+      latitude: -23.5874,
+      longitude: -46.6576,
+      altitude: 70,
+      speedMps: 3,
+      recordedAt: new Date('2026-11-27T08:00:00.000Z'),
+    });
+  });
+});

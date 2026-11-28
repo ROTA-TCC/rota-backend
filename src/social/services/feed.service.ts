@@ -102,7 +102,8 @@ export class FeedService {
       activity: row.activity
         ? {
             ...row.activity,
-            type: 'Corrida',
+            sportType: row.activity.sportType,
+            type: this.sportLabel(row.activity.sportType),
             distanceKm: Number((row.activity.distanceMeters / 1000).toFixed(2)),
             elapsedTime: this.formatDuration(row.activity.durationSeconds),
             averagePaceFormatted: row.activity.averagePace
@@ -131,6 +132,10 @@ export class FeedService {
     } catch {
       return null;
     }
+  }
+
+  private sportLabel(sportType: 'RUN' | 'BIKE'): string {
+    return sportType === 'BIKE' ? 'Pedalada' : 'Corrida';
   }
 
   private formatDuration(seconds: number): string {

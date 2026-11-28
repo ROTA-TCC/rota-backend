@@ -12,8 +12,10 @@ import { DrizzleModule } from './drizzle/drizzle.module';
 import { PaymentModule } from './payment/payment.module';
 import { ProfileModule } from './profile/profile.module';
 import { RunsModule } from './runs/runs.module';
+import { ActivitiesModule } from './activities/activities.module';
 import { SocialModule } from './social/social.module';
 import { ClubsModule } from './clubs/clubs.module';
+import { RankingModule } from './ranking/ranking.module';
 import { HealthModule } from './health/health.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
@@ -53,8 +55,10 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
     PaymentModule,
     ProfileModule,
     RunsModule,
+    ActivitiesModule,
     SocialModule,
     ClubsModule,
+    RankingModule,
   ],
   providers: [
     {

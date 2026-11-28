@@ -4,7 +4,6 @@ import { ResetPasswordDto } from '../dtos/auth.dto';
 import {
   ApiTags,
   ApiOperation,
-  ApiNotFoundResponse,
   ApiOkResponse,
   ApiUnauthorizedResponse,
   ApiBody,
@@ -30,8 +29,10 @@ export class PasswordController {
       properties: { email: { type: 'string', example: 'user@example.com' } },
     },
   })
-  @ApiOkResponse({ description: 'E-mail de recuperação enviado.' })
-  @ApiNotFoundResponse({ description: 'Usuário não encontrado.' })
+  @ApiOkResponse({
+    description:
+      'Se o e-mail estiver cadastrado, um link de recuperação será enviado.',
+  })
   async forgot(@Body('email') email: string) {
     return this.securityFacade.forgotPassword(email);
   }

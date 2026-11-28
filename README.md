@@ -92,6 +92,15 @@ Todas as rotas abaixo exigem o token de acesso (`Authorization: Bearer <token>`)
 
 O escopo do feed aceita `all` (padrão), `following` (perfis seguidos + próprios posts) e `mine`. O limite é de 1 a 50 itens por página.
 
+### Atividades / detalhes da corrida
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `POST` | `/runs` | Salva a atividade: datas, duração, distância, pace, calorias, título, local, foto do local, frequência cardíaca, cadência, elevação, anotações e trackpoints |
+| `GET` | `/runs/:runId` | Detalhes da própria atividade: métricas formatadas, rota GeoJSON, gráfico de pace a cada 100 m e anotações |
+
+`POST /runs` grava os trackpoints (`latitude`, `longitude`, `altitude`, `speed_mps`, `recorded_at`) e monta a geometria `LINESTRING` da rota na mesma transação. O `GET /runs/:runId` devolve `metrics.elapsedTime` (`28:45`), `metrics.averagePaceFormatted` (`5'31"/km`), `route` (GeoJSON), `paceIntervals` (com `isFastest` no intervalo mais rápido), `location` e `notes`. A elevação usa o valor informado ou, na ausência dele, a soma dos ganhos positivos entre trackpoints. Atividades de outros usuários retornam `404`.
+
 ### Clubes / comunidades
 
 | Método | Rota | Descrição |
@@ -133,7 +142,53 @@ As imagens enviadas ficam em `uploads/` (pasta ignorada pelo Git); em produção
 | Leaderboard Semanal | `GET /clubs/:clubId/leaderboard?period=week` |
 | Feed do Clube | `GET /clubs/:clubId/feed`; cada card traz `club` e os mesmos contadores de `GET /feed` |
 
-As tabelas sociais, as colunas `avatar_url`/`bio` em `profiles`, os campos de contato do perfil e as tabelas de clube são criadas pelas migrations `drizzle/0000_social_features.sql`, `0001_profile_contact_fields.sql` e `0002_clubs_features.sql`:
+### Atividades e metas (tela "Gravar")
+
+Apenas esportes de movimentação são suportados: corrida (`RUN`) e pedalada (`BIKE`). Não há catálogo de esportes nem musculação — os cards e o botão "Mais esportes" continuam sendo responsabilidade do frontend.
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/activities/summary` | Uma única chamada com a meta e a última corrida/pedalada, já formatadas para os cards |
+| `GET` / `POST` | `/activities/runs` | Lista / salva corridas finalizadas |
+| `GET` | `/activities/runs/latest` | Última corrida |
+| `GET` / `POST` | `/activities/cycling` | Lista / salva pedaladas finalizadas |
+| `GET` | `/activities/cycling/latest` | Última pedalada |
+| `POST` | `/goals` | Define meta de treinos (`ALL`, `RUN` ou `BIKE`; `WEEK` ou `MONTH`) |
+| `GET` | `/goals/progress` | Progresso, treinos restantes e percentual |
+
+`POST /runs` continua funcionando e sempre grava uma corrida. O progresso da meta é calculado a partir das atividades; sem meta cadastrada, o backend usa 35 treinos/mês ou 7 treinos/semana como referência.
+
+| Elemento da tela | Backend |
+| --- | --- |
+| Progresso da Meta / "14 treinos restantes" / 60% | `GET /activities/summary` → `goal` ou `GET /goals/progress` |
+| Card Corrida | `GET /activities/summary` → `sports[0].last.summary` (`Ontem • 5,2 km`) |
+| Card Pedalada | `GET /activities/summary` → `sports[1].last.summary` (`Há 3 dias • 18,0 km`) |
+| Botão "Início" | O backend espera a atividade finalizada em `POST /activities/runs` ou `/activities/cycling` |
+
+### Ranking global e pontos (tela "Evolução no Ranking")
+
+O ranking é global e calculado a partir de um ledger de pontos (`point_transactions`). As regras atuais são: 4 pt/km de corrida (+10 pt com pace < 5'00" e +30 pt com pace < 4'40"), 1 pt/km de pedalada, +25 pt na primeira atividade de uma semana consecutiva e +50 pt ao concluir um desafio de clube. A pontuação é idempotente por atividade, semana e desafio.
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/ranking/evolution?period=all&history=4w` | Tela completa: posição, pontos, variação, rivais, histórico, sugestões e extrato |
+| `GET` | `/ranking?period=week\|month\|all` | Leaderboard global paginado por pontos |
+| `GET` | `/ranking/me` | Posição do usuário autenticado e rivais próximos |
+| `GET` | `/ranking/history?range=4w\|3m` | Histórico de posição (`4w` ou `3m`) |
+| `GET` | `/ranking/suggestions` | Sugestões para ultrapassar o rival da frente |
+| `GET` | `/ranking/points` | Extrato de pontos paginado |
+
+| Elemento da tela | Backend |
+| --- | --- |
+| Posição Atual / "8º" / "+4 posições" / pontos | `GET /ranking/evolution` → `hero` |
+| "Para o 7º lugar" e "Margem do 9º" | `GET /ranking/evolution` → `rivals.ahead` / `rivals.behind` |
+| Histórico de Posição (4 semanas / 3 meses) | `GET /ranking/evolution` → `history.points` |
+| Sugestões para Ultrapassar | `GET /ranking/evolution` → `suggestions` |
+| Extrato de Pontos | `GET /ranking/evolution` → `statement` ou `GET /ranking/points` |
+
+O histórico é calculado a partir dos próprios lançamentos de pontos, sem snapshots ou job agendado: para cada semana/mês, o backend soma as conquistas até o fim do período e recalcula a posição. `POST /activities/runs`, `/activities/cycling` e `/runs` alimentam a pontuação automaticamente.
+
+As migrations aplicáveis são `drizzle/0000_social_features.sql`, `0001_profile_contact_fields.sql`, `0002_clubs_features.sql`, `0003_activities_goals.sql`, `0004_run_details.sql` e `0005_ranking_points.sql`:
 
 ```bash
 pnpm drizzle:migrate

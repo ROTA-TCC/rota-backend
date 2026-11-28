@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
+import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { MailOptions } from '../mail.interfaces';
 
 @Injectable()
 export class MailService {
-  constructor(@InjectQueue('mail') private mailQueue: Queue) {}
+  constructor(
+    @InjectQueue('mail') private mailQueue: Queue,
+    private readonly configService: ConfigService,
+  ) {}
 
   async sendWelcomeEmail(to: string, alias: string, requestId?: string) {
     const options: MailOptions = {
@@ -45,7 +49,11 @@ export class MailService {
       to,
       subject: 'Redefinição de Senha',
       template: 'password-reset',
-      context: { token },
+      context: {
+        token,
+        resetUrl: this.buildPasswordResetUrl(token),
+        expirationTime: '1 hora',
+      },
       requestId,
     };
 
@@ -53,6 +61,19 @@ export class MailService {
       attempts: 3,
       backoff: { type: 'exponential', delay: 5000 },
     });
+  }
+
+  private buildPasswordResetUrl(token: string): string {
+    const frontendUrl =
+      this.configService.get<string>('FRONTEND_URL')?.split(',')[0].trim() ||
+      'http://localhost:3000';
+    const resetPath =
+      this.configService.get<string>('FRONTEND_PASSWORD_RESET_PATH') ||
+      '/auth/reset-password';
+
+    const url = new URL(resetPath, frontendUrl);
+    url.searchParams.set('token', token);
+    return url.toString();
   }
 
   async send2faCode(to: string, code: string, requestId?: string) {

@@ -1,8 +1,17 @@
-import { IsDateString, IsNumber, IsOptional, IsArray, ValidateNested, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsNumber,
+  IsOptional,
+  IsArray,
+  IsString,
+  MaxLength,
+  ValidateNested,
+  Min,
+} from 'class-validator';
 import { Type, Expose } from 'class-transformer';
-import type { 
-  CreateRunDto as CreateRunInterface, 
-  TrackpointDto as TrackpointInterface 
+import type {
+  CreateRunDto as CreateRunInterface,
+  TrackpointDto as TrackpointInterface,
 } from '@ROTA-TCC/types';
 
 export class TrackpointDto implements TrackpointInterface {
@@ -52,6 +61,44 @@ export class CreateRunDto implements CreateRunInterface {
   @Expose({ name: 'calories' })
   @IsNumber()
   calories?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  locationName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  locationImageUrl?: string;
+
+  @IsOptional()
+  @Expose({ name: 'average_heart_rate' })
+  @IsNumber()
+  @Min(0)
+  averageHeartRate?: number;
+
+  @IsOptional()
+  @Expose({ name: 'average_cadence' })
+  @IsNumber()
+  @Min(0)
+  averageCadence?: number;
+
+  @IsOptional()
+  @Expose({ name: 'elevation_gain' })
+  @IsNumber()
+  @Min(0)
+  elevationGain?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
 
   @IsArray()
   @ValidateNested({ each: true })

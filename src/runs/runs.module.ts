@@ -2,10 +2,12 @@ import { Module } from '@nestjs/common';
 import { RunsController } from './controllers/runs.controller';
 import { RunsRepository } from './repositories/runs.repository';
 import { CreateRunUseCase } from './use-cases/create-run.use-case';
-import { AuthModule } from '../auth/auth.module';
+import { GetRunDetailsUseCase } from './use-cases/get-run-details.use-case';
+import { RankingModule } from '../ranking/ranking.module';
 
 @Module({
+  imports: [RankingModule],
   controllers: [RunsController],
-  providers: [RunsRepository, CreateRunUseCase],
+  providers: [RunsRepository, CreateRunUseCase, GetRunDetailsUseCase],
 })
 export class RunsModule {}

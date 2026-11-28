@@ -1,4 +1,5 @@
-import { Controller, Post, Body, UseInterceptors } from '@nestjs/common';
+import { Controller, Post, Get, Body, UseInterceptors } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuthFacade } from '../services/auth.facade';
 import { AccountFacade } from '../services/account.facade';
 import { LoginDto, RegisterDto, TwoFactorVerifyDto } from '../dtos/auth.dto';
@@ -44,7 +45,21 @@ export class AuthController {
   constructor(
     private readonly authFacade: AuthFacade,
     private readonly accountFacade: AccountFacade,
+    private readonly configService: ConfigService,
   ) {}
+
+  @Get('oauth/providers')
+  @ApiOperation({ summary: 'Provedores de login social disponíveis' })
+  oauthProviders() {
+    const googleEnabled =
+      this.configService.get<string>('OAUTH_GOOGLE_ENABLED') === 'true' &&
+      Boolean(this.configService.get<string>('GOOGLE_CLIENT_ID'));
+    const facebookEnabled =
+      this.configService.get<string>('OAUTH_FACEBOOK_ENABLED') === 'true' &&
+      Boolean(this.configService.get<string>('FACEBOOK_APP_ID'));
+
+    return { google: googleEnabled, facebook: facebookEnabled };
+  }
 
   @Post('register')
   @ApiOperation({
