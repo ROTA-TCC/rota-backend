@@ -20,8 +20,16 @@ export class ProfileRepository {
         altura: schema.profiles.altura,
         idade: schema.profiles.idade,
         nivelDificuldade: schema.profiles.nivelDificuldade,
-        latitude: sql<number | null>`ST_Y(${schema.profiles.hideoutLocation}::geometry)`,
-        longitude: sql<number | null>`ST_X(${schema.profiles.hideoutLocation}::geometry)`,
+        avatarUrl: schema.profiles.avatarUrl,
+        bio: schema.profiles.bio,
+        fullName: schema.profiles.fullName,
+        phone: schema.profiles.phone,
+        latitude: sql<
+          number | null
+        >`ST_Y(${schema.profiles.hideoutLocation}::geometry)`,
+        longitude: sql<
+          number | null
+        >`ST_X(${schema.profiles.hideoutLocation}::geometry)`,
         hideoutRadius: schema.profiles.hideoutRadius,
       })
       .from(schema.profiles)
@@ -32,7 +40,18 @@ export class ProfileRepository {
   }
 
   async update(userId: string, data: UpdateProfileDto) {
-    const { peso, altura, idade, nivelDificuldade, mapaOcultacao } = data;
+    const {
+      peso,
+      altura,
+      idade,
+      nivelDificuldade,
+      avatarUrl,
+      bio,
+      fullName,
+      phone,
+      alias,
+      mapaOcultacao,
+    } = data;
 
     let hideoutExpr: any = undefined;
     if (mapaOcultacao) {
@@ -40,31 +59,61 @@ export class ProfileRepository {
       hideoutExpr = sql`ST_SetSRID(ST_MakePoint(${longitude}::double precision, ${latitude}::double precision), 4326)::geometry`;
     }
 
-    await this.db
-      .insert(schema.profiles)
-      .values({
-        userId,
-        peso,
-        altura,
-        idade,
-        nivelDificuldade,
-        hideoutLocation: hideoutExpr,
-        hideoutRadius: mapaOcultacao?.radiusMetres,
-        updatedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: schema.profiles.userId,
-        set: {
-          peso: peso !== undefined ? peso : sql`profiles.peso`,
-          altura: altura !== undefined ? altura : sql`profiles.altura`,
-          idade: idade !== undefined ? idade : sql`profiles.idade`,
-          nivelDificuldade: nivelDificuldade !== undefined ? nivelDificuldade : sql`profiles."nivelDificuldade"`,
-          hideoutLocation: hideoutExpr ?? sql`profiles."hideoutLocation"`,
-          hideoutRadius: mapaOcultacao?.radiusMetres ?? sql`profiles."hideoutRadius"`,
+    await this.db.transaction(async (tx) => {
+      if (alias !== undefined) {
+        await tx
+          .update(schema.users)
+          .set({ alias })
+          .where(eq(schema.users.id, userId));
+      }
+
+      await tx
+        .insert(schema.profiles)
+        .values({
+          userId,
+          peso,
+          altura,
+          idade,
+          nivelDificuldade,
+          avatarUrl,
+          bio,
+          fullName,
+          phone,
+          hideoutLocation: hideoutExpr,
+          hideoutRadius: mapaOcultacao?.radiusMetres,
           updatedAt: new Date(),
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: schema.profiles.userId,
+          set: {
+            peso: peso !== undefined ? peso : sql`profiles.peso`,
+            altura: altura !== undefined ? altura : sql`profiles.altura`,
+            idade: idade !== undefined ? idade : sql`profiles.idade`,
+            nivelDificuldade:
+              nivelDificuldade !== undefined
+                ? nivelDificuldade
+                : sql`profiles."nivelDificuldade"`,
+            avatarUrl:
+              avatarUrl !== undefined ? avatarUrl : sql`profiles.avatar_url`,
+            bio: bio !== undefined ? bio : sql`profiles.bio`,
+            fullName: fullName !== undefined ? fullName : sql`profiles.full_name`,
+            phone: phone !== undefined ? phone : sql`profiles.phone`,
+            hideoutLocation: hideoutExpr ?? sql`profiles."hideoutLocation"`,
+            hideoutRadius:
+              mapaOcultacao?.radiusMetres ?? sql`profiles."hideoutRadius"`,
+            updatedAt: new Date(),
+          },
+        });
+    });
 
     return this.findByUserId(userId);
+  }
+
+  async deleteUser(userId: string): Promise<boolean> {
+    const rows = await this.db
+      .delete(schema.users)
+      .where(eq(schema.users.id, userId))
+      .returning({ id: schema.users.id });
+    return rows.length > 0;
   }
 }

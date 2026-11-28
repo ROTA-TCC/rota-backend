@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795814042568,
+      "tag": "0000_social_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795879291850,
+      "tag": "0001_profile_contact_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795880065504,
+      "tag": "0002_clubs_features",
+      "breakpoints": true
+    }
+  ]
+}

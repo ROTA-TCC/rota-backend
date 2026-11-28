@@ -1,11 +1,13 @@
 import './env-loader.js';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
+import { join } from 'node:path';
 
 // Polyfill necessário: JSON.stringify lança TypeError nativo ao serializar BigInt
 (BigInt.prototype as any).toJSON = function () {
@@ -18,9 +20,14 @@ async function bootstrap() {
     await import('./instrument.js');
   }
 
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
     bufferLogs: true,
+  });
+
+  // Fotos de perfil enviadas por POST /profile/avatar.
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+    prefix: '/uploads/',
   });
 
   const logger = app.get(Logger);
