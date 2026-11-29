@@ -67,6 +67,39 @@ export class ActivitiesService {
   }
 
   /** Dados prontos para os cards da tela "Gravar". */
+  async getDailySummary(userId: string) {
+    const rows = await this.repository.findTodayRuns(userId);
+
+    let calories = 0;
+    let distanceMeters = 0;
+    let durationSeconds = 0;
+    let hrSum = 0;
+    let hrCount = 0;
+
+    for (const row of rows) {
+      calories += row.calories ?? 0;
+      distanceMeters += row.distanceMeters ?? 0;
+      durationSeconds += row.durationSeconds ?? 0;
+      if (row.averageHeartRate) {
+        hrSum += row.averageHeartRate;
+        hrCount += 1;
+      }
+    }
+
+    // Passos aproximados: ~1 passo por 0,7m (média).
+    const steps = Math.round(distanceMeters / 0.7);
+
+    return {
+      date: new Date().toISOString().slice(0, 10),
+      steps,
+      calories,
+      averageHeartRate: hrCount > 0 ? Math.round(hrSum / hrCount) : null,
+      distanceMeters,
+      durationSeconds,
+      activities: rows.length,
+    };
+  }
+
   async getSummary(userId: string) {
     const [run, cycling, goal] = await Promise.all([
       this.repository.findLatestByType(userId, 'RUN'),

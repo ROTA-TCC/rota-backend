@@ -34,6 +34,14 @@ export class ActivitiesController {
     return this.activitiesService.getSummary(userId);
   }
 
+  @Get('daily')
+  @ApiOperation({
+    summary: 'Resumo diário: passos, calorias e batimentos estimados',
+  })
+  daily(@UserId() userId: string) {
+    return this.activitiesService.getDailySummary(userId);
+  }
+
   @Get('runs')
   listRuns(@UserId() userId: string, @Query() pagination: PaginationDto) {
     return this.activitiesService.listRuns(userId, pagination);

@@ -18,6 +18,30 @@ export class ActivitiesRepository {
     return row;
   }
 
+  async findTodayRuns(userId: string) {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date();
+    end.setHours(23, 59, 59, 999);
+    return this.db
+      .select({
+        id: schema.runs.id,
+        type: schema.runs.type,
+        distanceMeters: schema.runs.distanceMeters,
+        durationSeconds: schema.runs.durationSeconds,
+        calories: schema.runs.calories,
+        averageHeartRate: schema.runs.averageHeartRate,
+      })
+      .from(schema.runs)
+      .where(
+        and(
+          eq(schema.runs.userId, userId),
+          gte(schema.runs.startTime, start),
+          lte(schema.runs.startTime, end),
+        ),
+      );
+  }
+
   async findLatestByType(userId: string, type: ActivityType) {
     const [row] = await this.db
       .select({
