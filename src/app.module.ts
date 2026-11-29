@@ -32,12 +32,35 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
       isGlobal: true,
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        store: redisStore,
-        host: configService.get('REDIS_HOST', 'localhost'),
-        port: configService.get('REDIS_PORT', 6379),
-        ttl: 600, // 10 minutos
-      }),
+      useFactory: (configService: ConfigService) => {
+        const redisUrl = configService.get<string>('REDIS_URL');
+        const useLocal = configService.get<string>('REDIS_USE_LOCAL');
+
+        if (redisUrl && useLocal !== 'true') {
+          // cache-manager-redis-store aceita url via host/port parseados
+          try {
+            const parsed = new URL(redisUrl);
+            return {
+              store: redisStore,
+              host: parsed.hostname,
+              port: Number(parsed.port) || 6379,
+              password: parsed.password || undefined,
+              username: parsed.username || undefined,
+              ttl: 600,
+              ...(parsed.protocol === 'rediss:' ? { tls: {} } : {}),
+            } as any;
+          } catch {
+            // fallback
+          }
+        }
+
+        return {
+          store: redisStore,
+          host: configService.get('REDIS_HOST', 'localhost'),
+          port: configService.get('REDIS_PORT', 6379),
+          ttl: 600, // 10 minutos
+        };
+      },
     }),
     LoggerModule.forRoot({
       pinoHttp: {
