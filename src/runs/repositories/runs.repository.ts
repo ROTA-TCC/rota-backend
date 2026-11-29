@@ -54,10 +54,28 @@ export class RunsRepository {
         .values({
           ...values,
           routeGeometry: route
-            ? sql`ST_GeomFromText(${route}, 4326)::geometry`
+            ? sql`ST_GeomFromText(${route}, 4326)::geometry(LineString, 4326)`
             : null,
         })
-        .returning();
+        .returning({
+          id: schema.runs.id,
+          userId: schema.runs.userId,
+          type: schema.runs.type,
+          title: schema.runs.title,
+          locationName: schema.runs.locationName,
+          locationImageUrl: schema.runs.locationImageUrl,
+          startTime: schema.runs.startTime,
+          endTime: schema.runs.endTime,
+          durationSeconds: schema.runs.durationSeconds,
+          distanceMeters: schema.runs.distanceMeters,
+          averagePace: schema.runs.averagePace,
+          calories: schema.runs.calories,
+          averageHeartRate: schema.runs.averageHeartRate,
+          averageCadence: schema.runs.averageCadence,
+          elevationGain: schema.runs.elevationGain,
+          notes: schema.runs.notes,
+          createdAt: schema.runs.createdAt,
+        });
 
       if (trackpoints.length > 0) {
         await tx.insert(schema.runTrackpoints).values(
@@ -68,7 +86,7 @@ export class RunsRepository {
             altitude: point.altitude ?? null,
             speedMps: point.speedMps ?? null,
             recordedAt: point.recordedAt,
-            location: sql`ST_SetSRID(ST_MakePoint(${point.longitude}, ${point.latitude}), 4326)::geometry`,
+            location: sql`ST_SetSRID(ST_MakePoint(${point.longitude}, ${point.latitude}), 4326)::geometry(Point, 4326)`,
           })),
         );
       }
