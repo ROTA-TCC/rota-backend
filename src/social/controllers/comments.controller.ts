@@ -4,6 +4,7 @@ import {
   Delete,
   Param,
   Patch,
+  Post,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
@@ -36,5 +37,20 @@ export class CommentsController {
   @ApiOperation({ summary: 'Excluir o próprio comentário' })
   remove(@UserId() userId: string, @Param('commentId') commentId: string) {
     return this.postsService.removeComment(userId, commentId);
+  }
+
+  @Post(':commentId/like')
+  @ApiOperation({ summary: 'Curtir/descurtir um comentário' })
+  toggleLike(
+    @UserId() userId: string,
+    @Param('commentId') commentId: string,
+  ) {
+    return this.postsService.toggleCommentLike(userId, commentId);
+  }
+
+  @Delete(':commentId/like')
+  @ApiOperation({ summary: 'Remover a curtida de um comentário' })
+  unlike(@UserId() userId: string, @Param('commentId') commentId: string) {
+    return this.postsService.unlikeComment(userId, commentId);
   }
 }

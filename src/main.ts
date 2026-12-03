@@ -7,12 +7,17 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
-import { join } from 'node:path';
+import { getUploadsRoot } from './common/storage/uploads.storage';
 
 // Polyfill necessário: JSON.stringify lança TypeError nativo ao serializar BigInt
-(BigInt.prototype as any).toJSON = function () {
-  return this.toString();
-};
+Object.defineProperty(BigInt.prototype, 'toJSON', {
+  configurable: true,
+  enumerable: true,
+  writable: true,
+  value(this: bigint) {
+    return this.toString();
+  },
+});
 
 async function bootstrap() {
   // O Sentry exige interceptar os módulos nativos do Node.js antes da criação da instância do Nest
@@ -25,8 +30,8 @@ async function bootstrap() {
     bufferLogs: true,
   });
 
-  // Fotos de perfil enviadas por POST /profile/avatar.
-  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+  // Fotos de perfil e imagens de publicações enviadas pela API.
+  app.useStaticAssets(getUploadsRoot(), {
     prefix: '/uploads/',
   });
 
@@ -111,4 +116,4 @@ async function bootstrap() {
   logger.log(`Application is running on: http://localhost:${port}`);
 }
 
-bootstrap();
+void bootstrap();

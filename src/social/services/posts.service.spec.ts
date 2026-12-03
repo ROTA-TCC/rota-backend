@@ -13,6 +13,8 @@ describe('PostsService', () => {
     userId: 'owner',
     runId: null,
     content: 'Treino leve',
+    imageUrls: [],
+    videoUrls: [],
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -44,6 +46,14 @@ describe('PostsService', () => {
         updatedAt: new Date(),
         ...values,
       })),
+      findCommentWithAuthor: jest.fn().mockResolvedValue({
+        id: 'comment-1',
+        postId: 'post-1',
+        content: 'Boa!',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        author: { id: 'viewer', alias: 'ana', avatarUrl: null },
+      }),
       findCommentById: jest.fn().mockResolvedValue({
         id: 'comment-1',
         postId: 'post-1',
@@ -57,6 +67,10 @@ describe('PostsService', () => {
         content: 'Atualizado',
       }),
       deleteComment: jest.fn().mockResolvedValue(true),
+      findCommentLike: jest.fn().mockResolvedValue(null),
+      addCommentLike: jest.fn(),
+      removeCommentLike: jest.fn(),
+      countCommentLikes: jest.fn().mockResolvedValue(1),
       findSave: jest.fn().mockResolvedValue(null),
       addSave: jest.fn(),
       removeSave: jest.fn(),
@@ -78,8 +92,38 @@ describe('PostsService', () => {
       userId: 'owner',
       runId: null,
       content: 'Treino leve',
+      imageUrls: [],
+      videoUrls: [],
     });
     expect(feedService.getPost).toHaveBeenCalledWith('owner', 'post-1');
+  });
+
+  it('cria publicação apenas com imagens', async () => {
+    await service.create('owner', {
+      imageUrls: ['/uploads/posts/foto-1.jpg'],
+    });
+
+    expect(repository.createPost).toHaveBeenCalledWith({
+      userId: 'owner',
+      runId: null,
+      content: null,
+      imageUrls: ['/uploads/posts/foto-1.jpg'],
+      videoUrls: [],
+    });
+  });
+
+  it('cria publicação apenas com vídeos', async () => {
+    await service.create('owner', {
+      videoUrls: ['/uploads/posts/video-1.mp4'],
+    });
+
+    expect(repository.createPost).toHaveBeenCalledWith({
+      userId: 'owner',
+      runId: null,
+      content: null,
+      imageUrls: [],
+      videoUrls: ['/uploads/posts/video-1.mp4'],
+    });
   });
 
   it('liga uma corrida própria à publicação', async () => {
@@ -139,20 +183,149 @@ describe('PostsService', () => {
 
   it('comenta e impede que outro usuário edite o comentário', async () => {
     const result = await service.createComment('viewer', 'post-1', {
-      content: 'Boa corrida!',
+      content: '  Boa corrida!  ',
     });
 
     expect(repository.createComment).toHaveBeenCalledWith(
-      expect.objectContaining({ content: 'Boa corrida!', userId: 'viewer' }),
+      expect.objectContaining({
+        content: 'Boa corrida!',
+        userId: 'viewer',
+        parentId: null,
+      }),
     );
     expect(result).toMatchObject({
-      comment: { postId: 'post-1', authorId: 'viewer' },
+      comment: {
+        postId: 'post-1',
+        authorId: 'viewer',
+        author: { id: 'viewer', alias: 'ana' },
+        viewer: { isAuthor: true },
+      },
       comments: 2,
     });
 
     await expect(
       service.updateComment('intruder', 'comment-1', { content: 'Hack' }),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('responde um comentário no mesmo fio e rejeita pai de outro post', async () => {
+    repository.findCommentById.mockResolvedValueOnce({
+      id: 'comment-root',
+      postId: 'post-1',
+      userId: 'owner',
+      parentId: null,
+      content: 'Boa!',
+    });
+
+    await service.createComment('viewer', 'post-1', {
+      content: 'Também achei!',
+      parentId: 'comment-root',
+    });
+
+    expect(repository.createComment).toHaveBeenCalledWith(
+      expect.objectContaining({ parentId: 'comment-root' }),
+    );
+
+    repository.findCommentById.mockResolvedValueOnce({
+      id: 'comment-other',
+      postId: 'post-2',
+      userId: 'owner',
+      parentId: null,
+      content: 'Outro post',
+    });
+
+    await expect(
+      service.createComment('viewer', 'post-1', {
+        content: 'Resposta inválida',
+        parentId: 'comment-other',
+      }),
+    ).rejects.toThrow(BusinessRuleError);
+  });
+
+  it('curtir comentário alterna o estado e devolve a contagem', async () => {
+    await expect(
+      service.toggleCommentLike('viewer', 'comment-1'),
+    ).resolves.toEqual({ commentId: 'comment-1', liked: true, likes: 1 });
+    expect(repository.addCommentLike).toHaveBeenCalledWith(
+      'comment-1',
+      'viewer',
+    );
+
+    repository.findCommentLike.mockResolvedValueOnce({ id: 'like-1' });
+    repository.countCommentLikes.mockResolvedValueOnce(0);
+    await expect(
+      service.toggleCommentLike('viewer', 'comment-1'),
+    ).resolves.toEqual({ commentId: 'comment-1', liked: false, likes: 0 });
+    expect(repository.removeCommentLike).toHaveBeenCalledWith(
+      'comment-1',
+      'viewer',
+    );
+  });
+
+  it('encaminha a ordenação escolhida para o repositório', async () => {
+    await service.listComments('viewer', 'post-1', {
+      sort: 'newest',
+      limit: 10,
+      offset: 5,
+    });
+
+    expect(repository.listComments).toHaveBeenCalledWith(
+      'post-1',
+      'viewer',
+      'newest',
+      10,
+      5,
+    );
+  });
+
+  it('rejeita comentário vazio ou apenas com espaços', async () => {
+    await expect(
+      service.createComment('viewer', 'post-1', { content: '   ' }),
+    ).rejects.toThrow(BusinessRuleError);
+
+    expect(repository.createComment).not.toHaveBeenCalled();
+  });
+
+  it('lista comentários com autor e indicação de autoria', async () => {
+    repository.listComments.mockResolvedValueOnce([
+      {
+        id: 'comment-1',
+        postId: 'post-1',
+        content: 'Boa!',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        author: { id: 'viewer', alias: 'ana', avatarUrl: '/uploads/ana.png' },
+      },
+      {
+        id: 'comment-2',
+        postId: 'post-1',
+        content: 'Valeu!',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        author: { id: 'other', alias: 'bia', avatarUrl: null },
+      },
+    ]);
+
+    const comments = await service.listComments('viewer', 'post-1', {});
+
+    expect(repository.listComments).toHaveBeenCalledWith(
+      'post-1',
+      'viewer',
+      'relevant',
+      20,
+      0,
+    );
+    expect(comments).toHaveLength(2);
+    expect(comments[0]).toMatchObject({
+      id: 'comment-1',
+      author: { alias: 'ana' },
+      viewer: { isAuthor: true },
+    });
+    expect(comments[1]).toMatchObject({
+      id: 'comment-2',
+      author: { alias: 'bia' },
+      viewer: { isAuthor: false },
+    });
   });
 
   it('impede que outro usuário exclua a publicação', async () => {

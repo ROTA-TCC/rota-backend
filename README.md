@@ -194,6 +194,56 @@ As migrations aplicáveis são `drizzle/0000_social_features.sql`, `0001_profile
 pnpm drizzle:migrate
 ```
 
+## Planos e assinatura (AbacatePay)
+
+O plano **PRO** é cobrado mensalmente (R$ 49,90) no cartão de crédito, com
+7 dias grátis configuráveis. A primeira cobrança ocorre ao fim do teste.
+
+### Rotas
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/payment/plans` | Catálogo público de planos |
+| `GET` | `/payment/subscription` | Plano efetivo, assinatura e últimas cobranças |
+| `POST` | `/payment/checkout` | Cria o checkout da assinatura PRO |
+| `POST` | `/payment/subscription/sync` | Reconcilia o status com a AbacatePay |
+| `POST` | `/payment/subscription/cancel` | Cancela a assinatura ativa |
+| `GET` | `/payment/transactions` | Histórico paginado de cobranças |
+| `POST` | `/payment/webhook` | Recebe os eventos da AbacatePay |
+| `GET` | `/payment/return` | Redireciona o checkout para o app |
+
+### Configuração
+
+```env
+API_PUBLIC_URL=https://sua-api.com
+APP_DEEP_LINK=rotafrontend://plans
+ABACATEPAY_WEBHOOK_SECRET=...
+ABACATEPAY_WEBHOOK_PUBLIC_KEY=
+ABACATEPAY_PLAN_PRO_PRICE_CENTS=4990
+ABACATEPAY_PLAN_PRO_TRIAL_DAYS=7
+ABACATEPAY_PLAN_PRO_PRODUCT_EXTERNAL_ID=rota-pro-monthly-trial7-v1
+```
+
+No painel da AbacatePay:
+
+* habilite assinaturas na conta;
+* cadastre o webhook `https://sua-api.com/payment/webhook` com os eventos
+  `subscription.*` e `checkout.refunded`;
+* use uma chave de API com as permissões `PRODUCT:CREATE`, `CUSTOMER:CREATE`,
+  `SUBSCRIPTION:CREATE`, `SUBSCRIPTION:READ` e `SUBSCRIPTION:DELETE`.
+
+O webhook valida o `X-Webhook-Secret` em tempo constante e a assinatura
+`X-Webhook-Signature` (HMAC-SHA256 em base64, sobre o corpo bruto). Eventos são
+deduplicados por `id` e cobranças por `payment.id`, então retentativas não
+duplicam transações.
+
+### Migration
+
+```bash
+pnpm drizzle:generate
+pnpm drizzle:migrate
+```
+
 ## Scripts Disponíveis
 *   `pnpm run build`: Compila o projeto para a pasta `dist`.
 *   `pnpm run start:dev`: Inicia a aplicação em modo de observação (watch).

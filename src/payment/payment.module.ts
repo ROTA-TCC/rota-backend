@@ -1,23 +1,22 @@
 import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
-import { PaymentService } from './payment.service';
 import { PaymentController } from './payment.controller';
-import { PaymentTestController } from './payment-test.controller';
 import { AbacatePayGateway } from './gateways/abacatepay.gateway';
-import { PaymentCalculatorService } from './services/payment-calculator.service';
+import { SubscriptionService } from './services/subscription.service';
+import { PlanGuard } from './guards/plan.guard';
 import { PAYMENT_GATEWAY } from './interfaces/payment-gateway.interface';
 
 @Module({
   imports: [HttpModule],
   providers: [
-    PaymentService,
-    PaymentCalculatorService,
+    SubscriptionService,
+    PlanGuard,
     {
       provide: PAYMENT_GATEWAY,
       useClass: AbacatePayGateway,
     },
   ],
-  controllers: [PaymentController, PaymentTestController],
-  exports: [PaymentService],
+  controllers: [PaymentController],
+  exports: [SubscriptionService, PlanGuard],
 })
 export class PaymentModule {}

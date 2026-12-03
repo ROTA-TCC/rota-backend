@@ -237,9 +237,16 @@ export class ClubsService {
     await this.requireMembership(clubId, userId);
 
     const content = dto.content?.trim() || null;
-    if (!content && !dto.runId) {
+    const imageUrls = dto.imageUrls ?? [];
+    const videoUrls = dto.videoUrls ?? [];
+    if (
+      !content &&
+      !dto.runId &&
+      imageUrls.length === 0 &&
+      videoUrls.length === 0
+    ) {
       throw new BusinessRuleError(
-        'A publicação precisa de um texto ou de uma corrida.',
+        'A publicação precisa de um texto, uma mídia ou uma corrida.',
         'EMPTY_POST',
       );
     }
@@ -260,6 +267,8 @@ export class ClubsService {
       clubId,
       runId: dto.runId ?? null,
       content,
+      imageUrls,
+      videoUrls,
     });
 
     return this.feedService.getPost(userId, post.id);

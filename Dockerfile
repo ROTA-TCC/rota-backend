@@ -30,6 +30,10 @@ COPY --from=build /usr/src/app/dist ./dist
 COPY --from=build /usr/src/app/prisma ./prisma
 COPY --from=build /usr/src/app/node_modules ./node_modules
 
+# Avatares e imagens de publicações. Monte um volume persistente em produção.
+RUN mkdir -p /usr/src/app/uploads
+VOLUME ["/usr/src/app/uploads"]
+
 ENV NODE_ENV=production
 
 EXPOSE 3000

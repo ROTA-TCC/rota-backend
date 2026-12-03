@@ -1,6 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { SQL, and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import {
+  SQL,
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import { DRIZZLE } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
 import { FeedRow } from '../interfaces/feed-row.interface';
@@ -114,6 +123,8 @@ export class SocialRepository {
         clubName: schema.clubs.name,
         clubLogoUrl: schema.clubs.logoUrl,
         content: schema.posts.content,
+        postImageUrls: schema.posts.imageUrls,
+        postVideoUrls: schema.posts.videoUrls,
         postCreatedAt: schema.posts.createdAt,
         postUpdatedAt: schema.posts.updatedAt,
         authorId: schema.users.id,
@@ -157,6 +168,8 @@ export class SocialRepository {
         runId: row.postRunId,
         clubId: row.postClubId,
         content: row.content,
+        imageUrls: row.postImageUrls ?? [],
+        videoUrls: row.postVideoUrls ?? [],
         createdAt: row.postCreatedAt,
         updatedAt: row.postUpdatedAt,
       },
@@ -186,11 +199,11 @@ export class SocialRepository {
     }));
   }
 
-  async feedWhere(options: {
+  feedWhere(options: {
     scope: 'all' | 'following' | 'mine';
     viewerId: string;
     postId?: string;
-  }): Promise<SQL> {
+  }): SQL {
     const conditions: SQL[] = [];
 
     if (options.scope === 'following') {
@@ -404,27 +417,143 @@ export class SocialRepository {
     return rows.length > 0;
   }
 
-  async listComments(postId: string, limit: number, offset: number) {
-    return this.db
-      .select({
-        id: schema.comments.id,
-        postId: schema.comments.postId,
-        content: schema.comments.content,
-        createdAt: schema.comments.createdAt,
-        updatedAt: schema.comments.updatedAt,
-        author: {
-          id: schema.users.id,
-          alias: schema.users.alias,
-          avatarUrl: schema.profiles.avatarUrl,
-        },
-      })
+  private commentSelection(viewerId: string) {
+    const likes = sql<number>`(
+      select count(*)::int
+      from ${schema.commentLikes}
+      where ${schema.commentLikes.commentId} = ${schema.comments.id}
+    )`;
+    const viewerLiked = sql<boolean>`exists (
+      select 1
+      from ${schema.commentLikes}
+      where ${schema.commentLikes.commentId} = ${schema.comments.id}
+        and ${schema.commentLikes.userId} = ${viewerId}
+    )`;
+    const replyCount = sql<number>`(
+      select count(*)::int
+      from ${schema.comments} as replies
+      where replies.parent_id = ${schema.comments.id}
+    )`;
+
+    return {
+      id: schema.comments.id,
+      postId: schema.comments.postId,
+      parentId: schema.comments.parentId,
+      content: schema.comments.content,
+      createdAt: schema.comments.createdAt,
+      updatedAt: schema.comments.updatedAt,
+      likes,
+      replyCount,
+      viewerLiked,
+      author: {
+        id: schema.users.id,
+        alias: schema.users.alias,
+        avatarUrl: schema.profiles.avatarUrl,
+      },
+    };
+  }
+
+  async listComments(
+    postId: string,
+    viewerId: string,
+    sort: 'relevant' | 'newest',
+    limit: number,
+    offset: number,
+  ) {
+    const likesOrder = sql<number>`(
+      select count(*)::int
+      from ${schema.commentLikes}
+      where ${schema.commentLikes.commentId} = ${schema.comments.id}
+    )`;
+    const roots = await this.db
+      .select(this.commentSelection(viewerId))
       .from(schema.comments)
       .innerJoin(schema.users, eq(schema.comments.userId, schema.users.id))
       .leftJoin(schema.profiles, eq(schema.profiles.userId, schema.users.id))
-      .where(eq(schema.comments.postId, postId))
-      .orderBy(schema.comments.createdAt)
+      .where(
+        and(
+          eq(schema.comments.postId, postId),
+          isNull(schema.comments.parentId),
+        ),
+      )
+      .orderBy(
+        ...(sort === 'newest'
+          ? [desc(schema.comments.createdAt)]
+          : [desc(likesOrder), desc(schema.comments.createdAt)]),
+      )
       .limit(limit)
       .offset(offset);
+
+    if (roots.length === 0) return roots;
+
+    const replies = await this.db
+      .select(this.commentSelection(viewerId))
+      .from(schema.comments)
+      .innerJoin(schema.users, eq(schema.comments.userId, schema.users.id))
+      .leftJoin(schema.profiles, eq(schema.profiles.userId, schema.users.id))
+      .where(
+        and(
+          eq(schema.comments.postId, postId),
+          inArray(
+            schema.comments.parentId,
+            roots.map((root) => root.id),
+          ),
+        ),
+      )
+      .orderBy(schema.comments.createdAt);
+
+    return [...roots, ...replies];
+  }
+
+  async findCommentWithAuthor(id: string, viewerId: string) {
+    const [row] = await this.db
+      .select(this.commentSelection(viewerId))
+      .from(schema.comments)
+      .innerJoin(schema.users, eq(schema.comments.userId, schema.users.id))
+      .leftJoin(schema.profiles, eq(schema.profiles.userId, schema.users.id))
+      .where(eq(schema.comments.id, id))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async findCommentLike(commentId: string, userId: string) {
+    const [row] = await this.db
+      .select()
+      .from(schema.commentLikes)
+      .where(
+        and(
+          eq(schema.commentLikes.commentId, commentId),
+          eq(schema.commentLikes.userId, userId),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  async addCommentLike(commentId: string, userId: string): Promise<void> {
+    await this.db
+      .insert(schema.commentLikes)
+      .values({ commentId, userId })
+      .onConflictDoNothing();
+  }
+
+  async removeCommentLike(commentId: string, userId: string): Promise<void> {
+    await this.db
+      .delete(schema.commentLikes)
+      .where(
+        and(
+          eq(schema.commentLikes.commentId, commentId),
+          eq(schema.commentLikes.userId, userId),
+        ),
+      );
+  }
+
+  async countCommentLikes(commentId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(schema.commentLikes)
+      .where(eq(schema.commentLikes.commentId, commentId));
+    return row?.count ?? 0;
   }
 
   /* ------------------------------------------------------------------ */

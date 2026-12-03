@@ -1,49 +1,70 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import * as schema from '../../drizzle/schema';
 import { UserRepository } from './user.repository';
 
 describe('UserRepository', () => {
   let repository: UserRepository;
+  let select: jest.Mock;
+  let from: jest.Mock;
+  let where: jest.Mock;
+  let insert: jest.Mock;
+  let values: jest.Mock;
+  let returning: jest.Mock;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        UserRepository,
-        {
-          useValue: {
-            user: {
-              findUnique: jest.fn(),
-              findFirst: jest.fn(),
-              create: jest.fn(),
-            },
-          },
-        },
-      ],
-    }).compile();
+  beforeEach(() => {
+    where = jest.fn().mockResolvedValue([]);
+    from = jest.fn(() => ({ where }));
+    select = jest.fn(() => ({ from }));
 
-    repository = module.get<UserRepository>(UserRepository);
+    returning = jest.fn().mockResolvedValue([]);
+    values = jest.fn(() => ({ returning }));
+    insert = jest.fn(() => ({ values }));
+
+    const db = { select, insert } as unknown as NodePgDatabase<typeof schema>;
+    repository = new UserRepository(db);
   });
 
-  it('should find unique user by email', async () => {
-    const email = 'test@example.com';
-    await repository.findUniqueByEmail(email);
-    expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email } });
+  it('busca usuário por e-mail', async () => {
+    const user = { id: '1', email: 'test@example.com' };
+    where.mockResolvedValueOnce([user]);
+
+    await expect(repository.findUniqueByEmail(user.email)).resolves.toEqual(
+      user,
+    );
+    expect(select).toHaveBeenCalled();
+    expect(from).toHaveBeenCalledWith(schema.users);
+    expect(where).toHaveBeenCalled();
   });
 
-  it('should find first user by email or alias', async () => {
-    const email = 'test@example.com';
-    const alias = 'test';
-    await repository.findFirstByEmailOrAlias(email, alias);
-    expect(prisma.user.findFirst).toHaveBeenCalledWith({
-      where: { OR: [{ email }, { alias }] },
-    });
+  it('retorna null quando o e-mail não existe', async () => {
+    await expect(
+      repository.findUniqueByEmail('none@example.com'),
+    ).resolves.toBeNull();
   });
 
-  it('should create a user', async () => {
+  it('busca usuário por e-mail ou alias', async () => {
+    const user = { id: '1', email: 'test@example.com', alias: 'test' };
+    where.mockResolvedValueOnce([user]);
+
+    await expect(
+      repository.findFirstByEmailOrAlias(user.email, user.alias),
+    ).resolves.toEqual(user);
+    expect(from).toHaveBeenCalledWith(schema.users);
+    expect(where).toHaveBeenCalled();
+  });
+
+  it('cria usuário e retorna os campos públicos', async () => {
     const data = { email: 'a@b.com', alias: 'a', password: 'hash' };
-    await repository.create(data);
-    expect(prisma.user.create).toHaveBeenCalledWith({
-      data,
-      select: expect.any(Object),
-    });
+    const created = {
+      id: '1',
+      email: data.email,
+      alias: data.alias,
+      role: 'USER',
+    };
+    returning.mockResolvedValueOnce([created]);
+
+    await expect(repository.create(data)).resolves.toEqual(created);
+    expect(insert).toHaveBeenCalledWith(schema.users);
+    expect(values).toHaveBeenCalledWith(data);
   });
 });

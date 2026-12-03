@@ -155,6 +155,8 @@ describe('ClubsService', () => {
       clubId: 'club-1',
       runId: 'run-1',
       content: 'Treino com a galera',
+      imageUrls: [],
+      videoUrls: [],
     });
     expect(feedService.getPost).toHaveBeenCalledWith('user-1', 'post-1');
     expect(card).toMatchObject({ clubId: 'club-1' });

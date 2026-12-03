@@ -10,6 +10,8 @@ const activityRow: FeedRow = {
     runId: 'run-1',
     clubId: null,
     content: 'Treino de hoje',
+    imageUrls: [],
+    videoUrls: [],
     createdAt,
     updatedAt: createdAt,
   },

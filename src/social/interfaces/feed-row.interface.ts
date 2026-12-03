@@ -24,6 +24,8 @@ export interface FeedRow {
     runId: string | null;
     clubId: string | null;
     content: string | null;
+    imageUrls: string[];
+    videoUrls: string[];
     createdAt: Date;
     updatedAt: Date;
   };

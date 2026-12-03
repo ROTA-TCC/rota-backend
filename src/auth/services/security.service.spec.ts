@@ -1,33 +1,33 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import * as schema from '../../drizzle/schema';
 import { SecurityService } from './security.service';
 
 describe('SecurityService', () => {
-  let service: SecurityService;
+  const service = new SecurityService({} as NodePgDatabase<typeof schema>);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        SecurityService,
-        {
-          useValue: { user: { findUnique: jest.fn() } },
-        },
-      ],
-    }).compile();
-
-    service = module.get<SecurityService>(SecurityService);
-  });
-
-  it('should hash and compare passwords correctly', async () => {
+  it('deve gerar hash e comparar senhas corretamente', async () => {
     const password = 'mySecretPassword';
     const hash = await service.hashPassword(password);
 
     expect(hash).toBeDefined();
     expect(hash).not.toBe(password);
 
-    const isMatch = await service.comparePassword(password, hash);
-    expect(isMatch).toBe(true);
-
-    const isNotMatch = await service.comparePassword('wrongPassword', hash);
-    expect(isNotMatch).toBe(false);
+    await expect(service.comparePassword(password, hash)).resolves.toBe(true);
+    await expect(service.comparePassword('wrongPassword', hash)).resolves.toBe(
+      false,
+    );
   }, 10000);
+
+  it('compara strings de forma segura', () => {
+    expect(service.safeCompare('abc', 'abc')).toBe(true);
+    expect(service.safeCompare('abc', 'abd')).toBe(false);
+    expect(service.safeCompare('abc', 'abcd')).toBe(false);
+  });
+
+  it('gera tokens aleatórios com o tamanho solicitado', () => {
+    expect(service.generateRandomToken(16)).toHaveLength(32);
+    expect(service.generateRandomToken(16)).not.toBe(
+      service.generateRandomToken(16),
+    );
+  });
 });

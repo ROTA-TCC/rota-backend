@@ -9,6 +9,8 @@ import {
   pgEnum,
   index,
   uniqueIndex,
+  customType,
+  AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { geometry } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -23,9 +25,17 @@ export type TransactionType = (typeof transactionTypeEnum.enumValues)[number];
 export const transactionStatusEnum = pgEnum('TransactionStatus', [
   'PENDING',
   'PAID',
+  'FAILED',
   'CANCELLED',
   'EXPIRED',
   'REFUNDED',
+]);
+
+export const subscriptionStatusEnum = pgEnum('SubscriptionStatus', [
+  'PENDING',
+  'ACTIVE',
+  'CANCELLED',
+  'EXPIRED',
 ]);
 
 export const oauthProviderEnum = pgEnum('OAuthProvider', [
@@ -63,11 +73,70 @@ export const users = pgTable('User', {
   password: text('password'),
   role: text('role').default('FULL').notNull(),
   plan: planEnum('plan').default('GRATIS').notNull(),
+  billingCustomerId: text('billingCustomerId'),
   isVerified: boolean('isVerified').default(false).notNull(),
   is2faEnabled: boolean('is2faEnabled').default(false).notNull(),
   twoFactorCode: text('twoFactorCode'),
   twoFactorExpiresAt: timestamp('twoFactorExpiresAt'),
   verificationToken: text('verificationToken').unique(),
+  createdAt: timestamp('createdAt').defaultNow().notNull(),
+});
+
+/**
+ * Assinatura recorrente de um usuário. `externalId` é a chave de idempotência
+ * usada no checkout da AbacatePay; `providerCheckoutId` (bill_) e
+ * `providerSubscriptionId` (subs_) ligam o registro ao provedor.
+ */
+export const subscriptions = pgTable(
+  'Subscription',
+  {
+    id: text('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: text('userId')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    plan: planEnum('plan').notNull(),
+    status: subscriptionStatusEnum('status').default('PENDING').notNull(),
+    provider: text('provider').default('ABACATEPAY').notNull(),
+    externalId: text('externalId').notNull().unique(),
+    providerCheckoutId: text('providerCheckoutId').unique(),
+    providerSubscriptionId: text('providerSubscriptionId').unique(),
+    providerCustomerId: text('providerCustomerId'),
+    amount: integer('amount').notNull(),
+    currency: text('currency').default('BRL').notNull(),
+    interval: text('interval').default('MONTHLY').notNull(),
+    trialDays: integer('trialDays'),
+    trialEndsAt: timestamp('trialEndsAt'),
+    currentPeriodStart: timestamp('currentPeriodStart'),
+    currentPeriodEnd: timestamp('currentPeriodEnd'),
+    nextChargeAt: timestamp('nextChargeAt'),
+    checkoutUrl: text('checkoutUrl'),
+    cancelAtPeriodEnd: boolean('cancelAtPeriodEnd').default(false).notNull(),
+    canceledAt: timestamp('canceledAt'),
+    cancelledDueTo: text('cancelledDueTo'),
+    cancelPolicy: text('cancelPolicy'),
+    lastPaymentFailedAt: timestamp('lastPaymentFailedAt'),
+    createdAt: timestamp('createdAt').defaultNow().notNull(),
+    updatedAt: timestamp('updatedAt').defaultNow().notNull(),
+  },
+  (table) => ({
+    // Garante no máximo uma assinatura ativa por usuário.
+    activeUserUnique: uniqueIndex('Subscription_user_active_unique')
+      .on(table.userId)
+      .where(sql`${table.status} = 'ACTIVE'`),
+    userIdIndex: index('Subscription_userId_index').on(table.userId),
+  }),
+);
+
+/** Eventos de webhook já recebidos, usados para idempotência. */
+export const paymentEvents = pgTable('PaymentEvent', {
+  id: text('id').primaryKey(),
+  type: text('type').notNull(),
+  provider: text('provider').default('ABACATEPAY').notNull(),
+  subscriptionId: text('subscriptionId'),
+  payload: jsonb('payload'),
+  processedAt: timestamp('processedAt'),
   createdAt: timestamp('createdAt').defaultNow().notNull(),
 });
 
@@ -311,10 +380,17 @@ export const transaction = pgTable('Transaction', {
   userId: text('userId')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
+  subscriptionId: text('subscriptionId').references(() => subscriptions.id, {
+    onDelete: 'set null',
+  }),
+  provider: text('provider').default('ABACATEPAY').notNull(),
+  providerPaymentId: text('providerPaymentId').unique(),
   amount: integer('amount').notNull(),
   status: transactionStatusEnum('status').default('PENDING').notNull(),
   type: transactionTypeEnum('type').notNull(),
   metadata: jsonb('metadata'),
+  paidAt: timestamp('paidAt'),
+  receiptUrl: text('receiptUrl'),
   createdAt: timestamp('createdAt').defaultNow().notNull(),
   updatedAt: timestamp('updatedAt').notNull(),
 });
@@ -374,6 +450,16 @@ export const posts = pgTable(
       onDelete: 'set null',
     }),
     content: text('content'),
+    /** URLs das imagens e GIFs anexados (servidos em /uploads/posts/...). */
+    imageUrls: jsonb('image_urls')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** URLs dos vídeos anexados (servidos em /uploads/posts/...). */
+    videoUrls: jsonb('video_urls')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
@@ -426,6 +512,10 @@ export const comments = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /** Comentário raiz quando nulo; respostas apontam para o comentário pai. */
+    parentId: text('parent_id').references((): AnyPgColumn => comments.id, {
+      onDelete: 'cascade',
+    }),
     content: text('content').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -435,6 +525,36 @@ export const comments = pgTable(
       table.postId,
       table.createdAt,
     ),
+    threadTimeline: index('comments_post_parent_created_index').on(
+      table.postId,
+      table.parentId,
+      table.createdAt,
+    ),
+    parentIndex: index('comments_parent_id_index').on(table.parentId),
+  }),
+);
+
+/** Curtidas em comentários, com no máximo uma por usuário e comentário. */
+export const commentLikes = pgTable(
+  'comment_likes',
+  {
+    id: text('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    commentId: text('comment_id')
+      .notNull()
+      .references(() => comments.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    oneLikePerUser: uniqueIndex('comment_likes_comment_user_unique').on(
+      table.commentId,
+      table.userId,
+    ),
+    commentIndex: index('comment_likes_comment_id_index').on(table.commentId),
   }),
 );
 
@@ -485,5 +605,100 @@ export const follows = pgTable(
       table.followingId,
     ),
     followingIndex: index('follows_following_id_index').on(table.followingId),
+  }),
+);
+
+/** Story efêmero (24h) publicado pelo usuário, com imagem e legenda curta. */
+export const storyMediaTypeEnum = pgEnum('StoryMediaType', ['IMAGE', 'VIDEO']);
+
+export const stories = pgTable(
+  'stories',
+  {
+    id: text('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    imageUrl: text('image_url').notNull(),
+    mediaType: storyMediaTypeEnum('media_type').default('IMAGE').notNull(),
+    caption: text('caption'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+  },
+  (table) => ({
+    userCreatedIndex: index('stories_user_created_index').on(
+      table.userId,
+      table.createdAt,
+    ),
+    expiresIndex: index('stories_expires_at_index').on(table.expiresAt),
+  }),
+);
+
+/** Marca stories como vistos por usuário. */
+export const storyViews = pgTable(
+  'story_views',
+  {
+    id: text('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    storyId: text('story_id')
+      .notNull()
+      .references(() => stories.id, { onDelete: 'cascade' }),
+    viewerId: text('viewer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    viewedAt: timestamp('viewed_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    oneViewPerUser: uniqueIndex('story_views_story_viewer_unique').on(
+      table.storyId,
+      table.viewerId,
+    ),
+    viewerIndex: index('story_views_viewer_index').on(table.viewerId),
+  }),
+);
+
+/**
+ * Drizzle não expõe LineString nativo no helper `geometry`; o tipo customizado
+ * mantém a migration e o snapshot corretos. As queries sempre usam ST_AsGeoJSON
+ * e ST_GeomFromText, então o valor lido/gravado continua sendo texto.
+ */
+const lineStringGeometry = customType<{ data: string }>({
+  dataType: () => 'geometry(LineString, 4326)',
+});
+
+/**
+ * Rota planejada pelo usuário no mapa. `route_geometry` guarda o traçado final
+ * (ajustado às ruas quando possível) e os campos de início/fim permitem montar
+ * cards e miniaturas sem precisar carregar a geometria completa.
+ */
+export const plannedRoutes = pgTable(
+  'planned_routes',
+  {
+    id: text('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    distanceMeters: doublePrecision('distance_meters').notNull(),
+    estimatedDurationSeconds: integer('estimated_duration_seconds').notNull(),
+    routeGeometry: lineStringGeometry('route_geometry').notNull(),
+    startLatitude: doublePrecision('start_latitude').notNull(),
+    startLongitude: doublePrecision('start_longitude').notNull(),
+    endLatitude: doublePrecision('end_latitude').notNull(),
+    endLongitude: doublePrecision('end_longitude').notNull(),
+    isSnapped: boolean('is_snapped').default(false).notNull(),
+    provider: text('provider').default('manual').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    userCreatedIndex: index('planned_routes_user_created_index').on(
+      table.userId,
+      table.createdAt,
+    ),
   }),
 );

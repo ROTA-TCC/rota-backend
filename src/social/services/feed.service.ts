@@ -19,7 +19,7 @@ export class FeedService {
     const limit = query.limit ?? 20;
     const offset = query.offset ?? 0;
 
-    const where = await this.repository.feedWhere({ scope, viewerId });
+    const where = this.repository.feedWhere({ scope, viewerId });
     const rows = await this.repository.findFeedRows({
       viewerId,
       where,
@@ -94,6 +94,8 @@ export class FeedService {
     return {
       id: post.id,
       content: post.content,
+      imageUrls: post.imageUrls ?? [],
+      videoUrls: post.videoUrls ?? [],
       createdAt: post.createdAt,
       updatedAt: post.updatedAt,
       clubId: post.clubId,

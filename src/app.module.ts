@@ -17,6 +17,8 @@ import { SocialModule } from './social/social.module';
 import { ClubsModule } from './clubs/clubs.module';
 import { RankingModule } from './ranking/ranking.module';
 import { AchievementsModule } from './achievements/achievements.module';
+import { RoutePoisModule } from './route-pois/route-pois.module';
+import { PlannedRoutesModule } from './planned-routes/planned-routes.module';
 import { HealthModule } from './health/health.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
@@ -84,6 +86,8 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
     ClubsModule,
     RankingModule,
     AchievementsModule,
+    RoutePoisModule,
+    PlannedRoutesModule,
   ],
   providers: [
     {

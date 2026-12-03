@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { getUploadsDirectory } from '../../common/storage/uploads.storage';
 import { ProfileRepository } from '../repositories/profile.repository';
 
 export interface UploadedAvatar {
@@ -43,7 +44,7 @@ export class AvatarService {
       throw new BadRequestException('A imagem deve ter no máximo 5 MB');
     }
 
-    const directory = join(process.cwd(), 'uploads', 'avatars');
+    const directory = getUploadsDirectory('avatars');
     mkdirSync(directory, { recursive: true });
 
     const filename = `${randomUUID()}.${extension}`;

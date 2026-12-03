@@ -8,6 +8,24 @@ import { UpdatePostDto } from '../dtos/update-post.dto';
 import { CreateCommentDto } from '../dtos/create-comment.dto';
 import { UpdateCommentDto } from '../dtos/update-comment.dto';
 import { PaginationDto } from '../dtos/pagination.dto';
+import { CommentQueryDto } from '../dtos/comment-query.dto';
+
+interface CommentWithAuthor {
+  id: string;
+  postId: string;
+  parentId: string | null;
+  content: string;
+  createdAt: Date;
+  updatedAt: Date;
+  likes: number;
+  replyCount: number;
+  viewerLiked: boolean;
+  author: {
+    id: string;
+    alias: string;
+    avatarUrl: string | null;
+  };
+}
 
 @Injectable()
 export class PostsService {
@@ -20,10 +38,17 @@ export class PostsService {
 
   async create(userId: string, dto: CreatePostDto) {
     const content = dto.content?.trim() || null;
+    const imageUrls = dto.imageUrls ?? [];
+    const videoUrls = dto.videoUrls ?? [];
 
-    if (!content && !dto.runId) {
+    if (
+      !content &&
+      !dto.runId &&
+      imageUrls.length === 0 &&
+      videoUrls.length === 0
+    ) {
       throw new BusinessRuleError(
-        'A publicação precisa de um texto ou de uma corrida.',
+        'A publicação precisa de um texto, uma mídia ou uma corrida.',
         'EMPTY_POST',
       );
     }
@@ -36,6 +61,8 @@ export class PostsService {
       userId,
       runId: dto.runId ?? null,
       content,
+      imageUrls,
+      videoUrls,
     });
 
     return this.feedService.getPost(userId, post.id);
@@ -67,10 +94,19 @@ export class PostsService {
     const content =
       dto.content === undefined ? post.content : dto.content.trim() || null;
     const runId = dto.runId === undefined ? post.runId : dto.runId;
+    const imageUrls =
+      dto.imageUrls === undefined ? (post.imageUrls ?? []) : dto.imageUrls;
+    const videoUrls =
+      dto.videoUrls === undefined ? (post.videoUrls ?? []) : dto.videoUrls;
 
-    if (!content && !runId) {
+    if (
+      !content &&
+      !runId &&
+      imageUrls.length === 0 &&
+      videoUrls.length === 0
+    ) {
       throw new BusinessRuleError(
-        'A publicação precisa de um texto ou de uma corrida.',
+        'A publicação precisa de um texto, uma mídia ou uma corrida.',
         'EMPTY_POST',
       );
     }
@@ -79,7 +115,12 @@ export class PostsService {
       await this.assertRunIsOwned(runId, userId);
     }
 
-    await this.repository.updatePost(postId, { content, runId });
+    await this.repository.updatePost(postId, {
+      content,
+      runId,
+      imageUrls,
+      videoUrls,
+    });
     return this.feedService.getPost(userId, postId);
   }
 
@@ -138,27 +179,43 @@ export class PostsService {
   /* ---------------------------- Comentários -------------------------- */
 
   async createComment(userId: string, postId: string, dto: CreateCommentDto) {
-    await this.requirePost(postId);
+    const post = await this.requirePost(postId);
+    const parentId = await this.resolveCommentParent(postId, dto.parentId);
 
     const comment = await this.repository.createComment({
       postId,
       userId,
-      content: dto.content.trim(),
+      parentId,
+      content: this.normalizeCommentContent(dto.content),
     });
 
-    const engagement = await this.repository.getEngagement([postId], userId);
+    const [view, engagement] = await Promise.all([
+      this.repository.findCommentWithAuthor(comment.id, userId),
+      this.repository.getEngagement([postId], userId),
+    ]);
+    if (!view) throw new EntityNotFoundError('Comentário não encontrado');
+
     return {
-      comment: this.toComment(comment, userId),
+      comment: this.toComment(view, userId, post.userId),
       comments: engagement.comments.get(postId) ?? 0,
     };
   }
 
-  async listComments(postId: string, pagination: PaginationDto) {
-    await this.requirePost(postId);
-    return this.repository.listComments(
+  async listComments(
+    viewerId: string,
+    postId: string,
+    query: CommentQueryDto,
+  ) {
+    const post = await this.requirePost(postId);
+    const comments = await this.repository.listComments(
       postId,
-      pagination.limit ?? 20,
-      pagination.offset ?? 0,
+      viewerId,
+      query.sort ?? 'relevant',
+      query.limit ?? 20,
+      query.offset ?? 0,
+    );
+    return comments.map((comment) =>
+      this.toComment(comment, viewerId, post.userId),
     );
   }
 
@@ -173,11 +230,17 @@ export class PostsService {
       throw new ForbiddenException('Você não pode editar este comentário');
     }
 
+    const post = await this.requirePost(comment.postId);
     const updated = await this.repository.updateComment(
       commentId,
-      dto.content.trim(),
+      this.normalizeCommentContent(dto.content),
     );
-    return this.toComment(updated!, userId);
+    if (!updated) throw new EntityNotFoundError('Comentário não encontrado');
+
+    const view = await this.repository.findCommentWithAuthor(commentId, userId);
+    if (!view) throw new EntityNotFoundError('Comentário não encontrado');
+
+    return this.toComment(view, userId, post.userId);
   }
 
   async removeComment(userId: string, commentId: string) {
@@ -189,6 +252,28 @@ export class PostsService {
 
     await this.repository.deleteComment(commentId);
     return { id: commentId, deleted: true };
+  }
+
+  async toggleCommentLike(userId: string, commentId: string) {
+    await this.requireComment(commentId);
+
+    const existing = await this.repository.findCommentLike(commentId, userId);
+    if (existing) {
+      await this.repository.removeCommentLike(commentId, userId);
+    } else {
+      await this.repository.addCommentLike(commentId, userId);
+    }
+
+    const likes = await this.repository.countCommentLikes(commentId);
+    return { commentId, liked: !existing, likes };
+  }
+
+  async unlikeComment(userId: string, commentId: string) {
+    await this.requireComment(commentId);
+    await this.repository.removeCommentLike(commentId, userId);
+
+    const likes = await this.repository.countCommentLikes(commentId);
+    return { commentId, liked: false, likes };
   }
 
   /* ----------------------------- Salvos ------------------------------ */
@@ -237,6 +322,25 @@ export class PostsService {
     return comment;
   }
 
+  private async resolveCommentParent(
+    postId: string,
+    parentId?: string,
+  ): Promise<string | null> {
+    if (!parentId) return null;
+
+    const parent = await this.requireComment(parentId);
+    if (parent.postId !== postId) {
+      throw new BusinessRuleError(
+        'O comentário respondido pertence a outra publicação.',
+        'COMMENT_PARENT_MISMATCH',
+      );
+    }
+
+    // As conversas têm apenas um nível: responder a uma resposta
+    // mantém a mensagem no mesmo fio do comentário raiz.
+    return parent.parentId ?? parent.id;
+  }
+
   private async assertRunIsOwned(runId: string, userId: string) {
     const run = await this.repository.findRunById(runId);
     if (!run) throw new EntityNotFoundError('Corrida não encontrada');
@@ -253,25 +357,42 @@ export class PostsService {
     if (!user) throw new EntityNotFoundError('Usuário não encontrado');
   }
 
+  private normalizeCommentContent(content: string) {
+    const normalized = content.trim();
+    if (!normalized) {
+      throw new BusinessRuleError(
+        'O comentário não pode estar vazio.',
+        'EMPTY_COMMENT',
+      );
+    }
+    return normalized;
+  }
+
   private toComment(
-    comment: {
-      id: string;
-      userId: string;
-      postId: string;
-      content: string;
-      createdAt: Date;
-      updatedAt: Date;
-    },
+    comment: CommentWithAuthor,
     viewerId: string,
+    postAuthorId: string,
   ) {
     return {
       id: comment.id,
       postId: comment.postId,
+      parentId: comment.parentId ?? null,
       content: comment.content,
       createdAt: comment.createdAt,
       updatedAt: comment.updatedAt,
-      authorId: comment.userId,
-      viewer: { isAuthor: comment.userId === viewerId },
+      authorId: comment.author.id,
+      author: {
+        id: comment.author.id,
+        alias: comment.author.alias,
+        avatarUrl: comment.author.avatarUrl,
+      },
+      isPostAuthor: comment.author.id === postAuthorId,
+      likes: comment.likes ?? 0,
+      replyCount: comment.replyCount ?? 0,
+      viewer: {
+        isAuthor: comment.author.id === viewerId,
+        liked: Boolean(comment.viewerLiked),
+      },
     };
   }
 }
