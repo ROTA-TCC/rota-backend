@@ -6,10 +6,7 @@ import {
   IsOptional,
   Min,
 } from 'class-validator';
-import {
-  ACTIVITY_TYPES,
-  type ActivityType,
-} from '../../common/activity-types';
+import { ACTIVITY_TYPES, type ActivityType } from '../../common/activity-types';
 
 export class CreateActivityDto {
   @IsOptional()

@@ -14,10 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { geometry } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import {
-  ACTIVITY_TYPES,
-  type ActivityType,
-} from '../common/activity-types';
+import { ACTIVITY_TYPES, type ActivityType } from '../common/activity-types';
 
 export const planEnum = pgEnum('Plan', ['GRATIS', 'PRO']);
 export type Plan = (typeof planEnum.enumValues)[number];

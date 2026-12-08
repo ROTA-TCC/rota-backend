@@ -97,7 +97,6 @@ export class AchievementsService {
           .where(
             and(
               eq(schema.clubMembers.clubId, club.id),
-              eq(schema.runs.type, 'RUN'),
               gte(schema.runs.startTime, startsAt),
               lte(schema.runs.startTime, endsAt),
             ),

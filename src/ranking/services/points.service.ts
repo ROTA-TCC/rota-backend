@@ -33,10 +33,7 @@ export class PointsService {
   /** Pontua atividade, sequência semanal e desafios de clube de uma só vez. */
   async awardForActivity(input: ActivityAward) {
     const earnedAt = new Date(input.startTime);
-    const points = this.activityPoints(
-      input.distanceMeters,
-      input.averagePace,
-    );
+    const points = this.activityPoints(input.distanceMeters, input.averagePace);
 
     if (points > 0) {
       await this.repository.award({

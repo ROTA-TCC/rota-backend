@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { SQL, and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { SQL, and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../drizzle/drizzle.module';
+import { ACTIVITY_TYPES } from '../../common/activity-types';
 import * as schema from '../../drizzle/schema';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -138,8 +139,8 @@ export class ActivitiesRepository {
       lte(schema.runs.startTime, to),
     ];
 
-    if (scope !== 'ALL') {
-      conditions.push(eq(schema.runs.type, scope));
+    if (scope === 'RUN') {
+      conditions.push(inArray(schema.runs.type, [...ACTIVITY_TYPES]));
     }
 
     const [row] = await this.db

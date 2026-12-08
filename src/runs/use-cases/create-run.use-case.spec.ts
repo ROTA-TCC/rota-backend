@@ -35,6 +35,40 @@ describe('CreateRunUseCase', () => {
     useCase = module.get<CreateRunUseCase>(CreateRunUseCase);
   });
 
+  it.each([
+    'RUN',
+    'TRAIL_RUN',
+    'WALK',
+    'HIKING',
+    'HALF_MARATHON',
+    'MARATHON',
+    'CROSS_COUNTRY',
+    'RACE_WALK',
+  ] as const)('stores on-foot run type %s', async (type) => {
+    await useCase.execute('user-1', {
+      type,
+      startTime: '2026-11-27T08:00:00.000Z',
+      endTime: '2026-11-27T08:28:45.000Z',
+      durationSeconds: 1725,
+      distanceMeters: 5200,
+      trackpoints: [],
+    });
+
+    expect(create.mock.calls[0][0].type).toBe(type);
+  });
+
+  it('defaults legacy clients to RUN and never requires bicycle type', async () => {
+    await useCase.execute('user-1', {
+      startTime: '2026-11-27T08:00:00.000Z',
+      endTime: '2026-11-27T08:28:45.000Z',
+      durationSeconds: 1725,
+      distanceMeters: 5200,
+      trackpoints: [],
+    });
+
+    expect(create.mock.calls[0][0].type).toBe('RUN');
+  });
+
   it('stores the activity details and converts trackpoints for the repository', async () => {
     const dto = {
       startTime: '2026-11-27T08:00:00.000Z',

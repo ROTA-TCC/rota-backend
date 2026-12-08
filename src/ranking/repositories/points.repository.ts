@@ -98,7 +98,6 @@ export class PointsRepository {
       .where(
         and(
           eq(schema.clubMembers.clubId, clubId),
-          eq(schema.runs.type, 'RUN'),
           gte(schema.runs.startTime, from),
           lte(schema.runs.startTime, to),
         ),

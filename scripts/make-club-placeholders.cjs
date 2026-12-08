@@ -28,14 +28,30 @@ function chunk(type, data) {
   return Buffer.concat([len, body, crc]);
 }
 function png(width, height, fillRGBA, inner) {
-  return pngSampled(width, height, (x, y, w, h) => {
-    const pixelX = Math.floor(x);
-    const pixelY = Math.floor(y);
-    return inner && inner(pixelX, pixelY, w, h) ? inner.color : fillRGBA;
-  }, 1, true);
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // color type RGBA
+  ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const stride = width * 4;
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (stride + 1);
+    raw[row] = 0; // filter none
+    for (let x = 0; x < width; x++) {
+      const px = row + 1 + x * 4;
+      let [r, g, b, a] = fillRGBA;
+      if (inner && inner(x, y, width, height)) [r, g, b, a] = inner.color;
+      raw[px] = r; raw[px + 1] = g; raw[px + 2] = b; raw[px + 3] = a;
+    }
+  }
+  const idat = deflateSync(raw, { level: 9 });
+  return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', Buffer.alloc(0))]);
 }
 
-function pngSampled(width, height, sample, supersampling = 4, pixelCoordinates = false) {
+function pngSampled(width, height, sample, supersampling = 4) {
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
@@ -60,20 +76,9 @@ function pngSampled(width, height, sample, supersampling = 4, pixelCoordinates =
 
       for (let sy = 0; sy < supersampling; sy++) {
         for (let sx = 0; sx < supersampling; sx++) {
-          let color;
-          if (pixelCoordinates) {
-            color = sample(
-              x + (sx + 0.5) / supersampling,
-              y + (sy + 0.5) / supersampling,
-              width,
-              height,
-            );
-          } else {
-            const nx = ((x + (sx + 0.5) / supersampling) / width) * 2 - 1;
-            const ny = ((y + (sy + 0.5) / supersampling) / height) * 2 - 1;
-            color = sample(nx, ny);
-          }
-
+          const nx = ((x + (sx + 0.5) / supersampling) / width) * 2 - 1;
+          const ny = ((y + (sy + 0.5) / supersampling) / height) * 2 - 1;
+          const color = sample(nx, ny);
           const safeColor = color ?? transparent;
           alpha += safeColor[3] ?? 0;
           if ((safeColor[3] ?? 0) > 0) coveredSamples.push(safeColor);

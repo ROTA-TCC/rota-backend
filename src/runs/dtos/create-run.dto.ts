@@ -14,10 +14,7 @@ import type {
   CreateRunDto as CreateRunInterface,
   TrackpointDto as TrackpointInterface,
 } from '@ROTA-TCC/types';
-import {
-  ACTIVITY_TYPES,
-  type ActivityType,
-} from '../../common/activity-types';
+import { ACTIVITY_TYPES, type ActivityType } from '../../common/activity-types';
 
 export class TrackpointDto implements TrackpointInterface {
   @Expose({ name: 'latitude' })
