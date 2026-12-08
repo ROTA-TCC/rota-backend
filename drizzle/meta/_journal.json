@@ -127,6 +127,13 @@
       "when": 1796696984814,
       "tag": "0017_flashy_sunspot",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796765653478,
+      "tag": "0018_moaning_speed_demon",
+      "breakpoints": true
     }
   ]
 }

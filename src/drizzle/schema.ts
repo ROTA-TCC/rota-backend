@@ -287,6 +287,7 @@ export const clubEvents = pgTable(
     startsAt: timestamp('starts_at').notNull(),
     location: text('location'),
     distanceLabel: text('distance_label'),
+    durationMin: integer('duration_min').notNull().default(60),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => ({
@@ -294,6 +295,28 @@ export const clubEvents = pgTable(
       table.clubId,
       table.startsAt,
     ),
+  }),
+);
+
+/** Confirmação de presença em treinos/eventos do clube. */
+export const clubEventAttendees = pgTable(
+  'club_event_attendees',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => clubEvents.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    eventUserUnique: uniqueIndex('club_event_attendees_event_user_unique').on(
+      table.eventId,
+      table.userId,
+    ),
+    eventIndex: index('club_event_attendees_event_index').on(table.eventId),
+    userIndex: index('club_event_attendees_user_index').on(table.userId),
   }),
 );
 

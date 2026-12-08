@@ -39,6 +39,9 @@ interface ClubEventRow {
   startsAt: Date;
   location: string | null;
   distanceLabel: string | null;
+  durationMin: number;
+  attendeesCount?: number;
+  isAttending?: boolean;
 }
 
 @Injectable()
@@ -78,6 +81,7 @@ export class ClubsService {
       return {
         id: club.id,
         name: club.name,
+        description: club.description,
         location: club.location,
         coverUrl,
         logoUrl,
@@ -282,13 +286,14 @@ export class ClubsService {
 
   /* ------------------------------- Eventos ----------------------------- */
 
-  async listEvents(clubId: string, query: EventsQueryDto) {
+  async listEvents(clubId: string, query: EventsQueryDto, viewerId?: string) {
     await this.requireClub(clubId);
     const events = await this.repository.listEvents(
       clubId,
       query.status ?? 'upcoming',
       query.limit ?? 20,
       query.offset ?? 0,
+      viewerId,
     );
     return events.map((event) => this.toEvent(event));
   }
@@ -309,9 +314,40 @@ export class ClubsService {
       startsAt: new Date(dto.startsAt),
       location: dto.location?.trim() || null,
       distanceLabel: dto.distanceLabel?.trim() || null,
+      durationMin: dto.durationMin ?? 60,
     });
 
     return this.toEvent(event);
+  }
+
+  async joinEvent(clubId: string, eventId: string, userId: string) {
+    return this.setEventAttendance(clubId, eventId, userId, true);
+  }
+
+  async leaveEvent(clubId: string, eventId: string, userId: string) {
+    return this.setEventAttendance(clubId, eventId, userId, false);
+  }
+
+  private async setEventAttendance(
+    clubId: string,
+    eventId: string,
+    userId: string,
+    attending: boolean,
+  ) {
+    await this.requireClub(clubId);
+    await this.requireMembership(clubId, userId);
+
+    const event = await this.repository.findEventById(clubId, eventId);
+    if (!event) throw new EntityNotFoundError('Treino não encontrado');
+
+    if (attending) await this.repository.addEventAttendee(eventId, userId);
+    else await this.repository.removeEventAttendee(eventId, userId);
+
+    return {
+      eventId,
+      attending,
+      attendeesCount: await this.repository.countEventAttendees(eventId),
+    };
   }
 
   /* ----------------------------- Ranking ------------------------------- */
@@ -493,6 +529,9 @@ export class ClubsService {
       ).padStart(2, '0')}`,
       location: event.location,
       distanceLabel: event.distanceLabel,
+      durationMin: Number(event.durationMin ?? 60),
+      attendeesCount: Number(event.attendeesCount ?? 0),
+      isAttending: Boolean(event.isAttending),
     };
   }
 }

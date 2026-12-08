@@ -114,6 +114,27 @@ describe('RankingService', () => {
     });
   });
 
+  it('restringe ranking e posições anteriores aos membros de um clube', async () => {
+    await service.leaderboard(
+      { period: 'week', clubId: ' club-123 ' },
+      { limit: 20, offset: 0 },
+      'viewer-1',
+    );
+
+    expect(repository.leaderboard.mock.calls[0]).toEqual([
+      expect.any(Date),
+      expect.any(Date),
+      20,
+      0,
+      expect.objectContaining({ clubId: 'club-123', viewerId: 'viewer-1' }),
+    ]);
+    expect(repository.ranksAt.mock.calls[0]).toEqual([
+      expect.any(Date),
+      ['user-7', 'user-8', 'user-9'],
+      'club-123',
+    ]);
+  });
+
   it('marca avanço e queda de posições face ao início da janela', async () => {
     repository.ranksAt.mockResolvedValueOnce(
       new Map([

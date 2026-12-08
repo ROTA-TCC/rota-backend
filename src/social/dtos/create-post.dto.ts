@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
@@ -41,4 +42,8 @@ export class CreatePostDto {
     message: 'videoUrls deve conter URLs de vídeo válidas',
   })
   videoUrls?: string[];
+
+  @IsOptional()
+  @IsIn(['public', 'friends', 'private'])
+  visibility?: 'public' | 'friends' | 'private';
 }

@@ -47,6 +47,12 @@ export class RankingLeaderboardQueryDto extends PaginationDto {
   @IsString()
   @MaxLength(50)
   search?: string;
+
+  /** Quando informado, restringe o ranking aos membros deste clube. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  clubId?: string;
 }
 
 export class RankingChangesQueryDto extends RankingQueryDto {

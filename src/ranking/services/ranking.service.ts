@@ -36,6 +36,7 @@ export class RankingService {
     const compare = query.compare ?? 'week';
     const category = query.category ?? 'all';
     const search = query.search?.trim() || undefined;
+    const clubId = query.clubId?.trim() || undefined;
     const limit = pagination.limit ?? 20;
     const offset = pagination.offset ?? 0;
     const now = new Date();
@@ -49,6 +50,7 @@ export class RankingService {
         compare,
         category,
         search,
+        clubId,
         limit,
         offset,
         viewerId,
@@ -59,11 +61,12 @@ export class RankingService {
           since,
           limit,
           offset,
-          { viewerId, category, search },
+          { viewerId, category, search, clubId },
         );
         const previousRanks = await this.repository.ranksAt(
           comparisonSince,
           rows.map((row) => row.userId),
+          clubId,
         );
 
         return {

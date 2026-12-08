@@ -113,8 +113,12 @@ export class ClubsController {
 
   @Get(':clubId/events')
   @ApiOperation({ summary: 'Agenda de treinos e eventos do clube' })
-  listEvents(@Param('clubId') clubId: string, @Query() query: EventsQueryDto) {
-    return this.clubsService.listEvents(clubId, query);
+  listEvents(
+    @UserId() viewerId: string,
+    @Param('clubId') clubId: string,
+    @Query() query: EventsQueryDto,
+  ) {
+    return this.clubsService.listEvents(clubId, query, viewerId);
   }
 
   @Post(':clubId/events')
@@ -125,6 +129,26 @@ export class ClubsController {
     @Body() dto: CreateClubEventDto,
   ) {
     return this.clubsService.createEvent(clubId, userId, dto);
+  }
+
+  @Post(':clubId/events/:eventId/attendance')
+  @ApiOperation({ summary: 'Confirma presença em um treino/evento' })
+  joinEvent(
+    @UserId() userId: string,
+    @Param('clubId') clubId: string,
+    @Param('eventId') eventId: string,
+  ) {
+    return this.clubsService.joinEvent(clubId, eventId, userId);
+  }
+
+  @Delete(':clubId/events/:eventId/attendance')
+  @ApiOperation({ summary: 'Cancela a presença em um treino/evento' })
+  leaveEvent(
+    @UserId() userId: string,
+    @Param('clubId') clubId: string,
+    @Param('eventId') eventId: string,
+  ) {
+    return this.clubsService.leaveEvent(clubId, eventId, userId);
   }
 
   @Get(':clubId/leaderboard')

@@ -1,4 +1,11 @@
-import { IsDateString, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsDateString,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class CreateClubEventDto {
   @IsString()
@@ -24,4 +31,10 @@ export class CreateClubEventDto {
   @IsString()
   @MaxLength(40)
   distanceLabel?: string;
+
+  /** Duração do treino em minutos. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  durationMin?: number;
 }

@@ -62,6 +62,7 @@ export class ClubsRepository {
       .select({
         id: schema.clubs.id,
         name: schema.clubs.name,
+        description: schema.clubs.description,
         location: schema.clubs.location,
         coverUrl: schema.clubs.coverUrl,
         logoUrl: schema.clubs.logoUrl,
@@ -218,11 +219,52 @@ export class ClubsRepository {
     return row;
   }
 
+  async findEventById(clubId: string, eventId: string) {
+    const [row] = await this.db
+      .select({ id: schema.clubEvents.id })
+      .from(schema.clubEvents)
+      .where(
+        and(
+          eq(schema.clubEvents.clubId, clubId),
+          eq(schema.clubEvents.id, eventId),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  async addEventAttendee(eventId: string, userId: string): Promise<void> {
+    await this.db
+      .insert(schema.clubEventAttendees)
+      .values({ eventId, userId })
+      .onConflictDoNothing();
+  }
+
+  async removeEventAttendee(eventId: string, userId: string): Promise<void> {
+    await this.db
+      .delete(schema.clubEventAttendees)
+      .where(
+        and(
+          eq(schema.clubEventAttendees.eventId, eventId),
+          eq(schema.clubEventAttendees.userId, userId),
+        ),
+      );
+  }
+
+  async countEventAttendees(eventId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(schema.clubEventAttendees)
+      .where(eq(schema.clubEventAttendees.eventId, eventId));
+    return Number(row?.count ?? 0);
+  }
+
   async listEvents(
     clubId: string,
     status: 'upcoming' | 'past' | 'all',
     limit: number,
     offset: number,
+    viewerId?: string,
   ) {
     const conditions: SQL[] = [eq(schema.clubEvents.clubId, clubId)];
     const now = new Date();
@@ -233,6 +275,21 @@ export class ClubsRepository {
       conditions.push(lte(schema.clubEvents.startsAt, now));
     }
 
+    const attendeesCount = sql<number>`(
+      select count(*)::int
+      from ${schema.clubEventAttendees}
+      where ${schema.clubEventAttendees.eventId} = ${schema.clubEvents.id}
+    )`;
+
+    const isAttending = viewerId
+      ? sql<boolean>`exists (
+          select 1
+          from ${schema.clubEventAttendees}
+          where ${schema.clubEventAttendees.eventId} = ${schema.clubEvents.id}
+            and ${schema.clubEventAttendees.userId} = ${viewerId}
+        )`
+      : sql<boolean>`false`;
+
     return this.db
       .select({
         id: schema.clubEvents.id,
@@ -241,6 +298,9 @@ export class ClubsRepository {
         startsAt: schema.clubEvents.startsAt,
         location: schema.clubEvents.location,
         distanceLabel: schema.clubEvents.distanceLabel,
+        durationMin: schema.clubEvents.durationMin,
+        attendeesCount,
+        isAttending,
       })
       .from(schema.clubEvents)
       .where(and(...conditions))

@@ -31,6 +31,7 @@ export interface RankingFilter {
   viewerId?: string;
   category?: 'all' | 'friends' | 'age' | 'gender';
   search?: string;
+  clubId?: string;
 }
 
 export interface RankingTraits {
@@ -53,10 +54,11 @@ export class RankingRepository {
   constructor(@Inject(DRIZZLE) private readonly db: Db) {}
 
   /**
-   * Subconsulta base do ranking: soma do ledger por usuário e posição global
+   * Subconsulta base do ranking: soma do ledger por usuário e posição
    * num instante `asOf`. Usada pelo ranking atual, pelo histórico e pelos deltas.
+   * Com `clubId`, a classificação considera somente membros do clube.
    */
-  private rankedQuery(asOf: Date, since: Date | null) {
+  private rankedQuery(asOf: Date, since: Date | null, clubId?: string | null) {
     const pointConditions: SQL[] = [
       lte(schema.pointTransactions.earnedAt, asOf),
     ];
@@ -93,7 +95,13 @@ export class RankingRepository {
         .leftJoin(totals, eq(schema.users.id, totals.userId))
         .leftJoin(schema.profiles, eq(schema.profiles.userId, schema.users.id))
         // Sem isso, usuários criados depois de `asOf` apareceriam no passado com 0 pt.
-        .where(and(lte(schema.users.createdAt, asOf), this.leaderboardsEnabled()))
+        .where(
+          and(
+            lte(schema.users.createdAt, asOf),
+            this.leaderboardsEnabled(),
+            clubId ? this.clubMembership(clubId) : undefined,
+          ),
+        )
     );
   }
 
@@ -106,7 +114,22 @@ export class RankingRepository {
     ), 'true') <> 'false'`;
   }
 
-  /** Ranking global. `since` filtra a janela; `asOf` permite posições históricas. */
+  /** Restringe a classificação aos atletas pertencentes ao clube. */
+  private clubMembership(clubId: string): SQL {
+    return exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(schema.clubMembers)
+        .where(
+          and(
+            eq(schema.clubMembers.clubId, clubId),
+            eq(schema.clubMembers.userId, schema.users.id),
+          ),
+        ),
+    );
+  }
+
+  /** Ranking. `since` filtra a janela; `asOf` permite posições históricas. */
   async leaderboard(
     asOf: Date,
     since: Date | null,
@@ -114,7 +137,7 @@ export class RankingRepository {
     offset: number,
     filter: RankingFilter = {},
   ): Promise<RankingRow[]> {
-    const ranked = this.rankedQuery(asOf, since).as('ranked');
+    const ranked = this.rankedQuery(asOf, since, filter.clubId).as('ranked');
     const conditions = await this.filterConditions(ranked, filter);
 
     const query = this.db.select().from(ranked).orderBy(asc(ranked.rank));
@@ -135,10 +158,14 @@ export class RankingRepository {
   }
 
   /** Posições de um conjunto de usuários num instante passado (para o delta). */
-  async ranksAt(asOf: Date, userIds: string[]): Promise<Map<string, number>> {
+  async ranksAt(
+    asOf: Date,
+    userIds: string[],
+    clubId?: string | null,
+  ): Promise<Map<string, number>> {
     if (userIds.length === 0) return new Map();
 
-    const ranked = this.rankedQuery(asOf, null).as('ranked');
+    const ranked = this.rankedQuery(asOf, null, clubId).as('ranked');
     const rows = await this.db
       .select({ userId: ranked.userId, rank: ranked.rank })
       .from(ranked)

@@ -9,6 +9,7 @@ import { CreateRunDto } from '../dtos/create-run.dto';
 import type { CreateRunData } from '../repositories/runs.repository';
 import type { RunTrackpointLike } from '../utils/run-details.util';
 import { PointsService } from '../../ranking/services/points.service';
+import { PostsService } from '../../social/services/posts.service';
 
 describe('CreateRunUseCase', () => {
   let useCase: CreateRunUseCase;
@@ -17,18 +18,20 @@ describe('CreateRunUseCase', () => {
     Promise<unknown>,
     [CreateRunData, RunTrackpointLike[]]
   >();
+  const createPost = jest.fn();
+  const awardForActivity = jest.fn();
 
   beforeEach(async () => {
     create.mockReset().mockResolvedValue({ id: 'run-1' });
+    createPost.mockReset().mockResolvedValue({ id: 'post-1' });
+    awardForActivity.mockReset().mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CreateRunUseCase,
         { provide: RunsRepository, useValue: { create } },
-        {
-          provide: PointsService,
-          useValue: { awardForActivity: jest.fn() },
-        },
+        { provide: PointsService, useValue: { awardForActivity } },
+        { provide: PostsService, useValue: { create: createPost } },
       ],
     }).compile();
 
@@ -128,5 +131,57 @@ describe('CreateRunUseCase', () => {
       speedMps: 3,
       recordedAt: new Date('2026-11-27T08:00:00.000Z'),
     });
+  });
+
+  it('publishes a saved run to the feed with description, media and privacy', async () => {
+    await useCase.execute('user-1', {
+      startTime: '2026-11-27T08:00:00.000Z',
+      endTime: '2026-11-27T08:28:45.000Z',
+      durationSeconds: 1725,
+      distanceMeters: 5200,
+      description: '  Treino leve no parque  ',
+      imageUrls: ['/uploads/posts/photo.jpg'],
+      videoUrls: ['/uploads/posts/video.mp4'],
+      visibility: 'public',
+      trackpoints: [],
+    });
+
+    expect(createPost).toHaveBeenCalledWith('user-1', {
+      runId: 'run-1',
+      content: 'Treino leve no parque',
+      imageUrls: ['/uploads/posts/photo.jpg'],
+      videoUrls: ['/uploads/posts/video.mp4'],
+      visibility: 'public',
+    });
+  });
+
+  it('allows a saved run to stay out of the feed', async () => {
+    await useCase.execute('user-1', {
+      startTime: '2026-11-27T08:00:00.000Z',
+      endTime: '2026-11-27T08:28:45.000Z',
+      durationSeconds: 1725,
+      distanceMeters: 5200,
+      muteActivity: true,
+      trackpoints: [],
+    });
+
+    expect(createPost).not.toHaveBeenCalled();
+    expect(awardForActivity).toHaveBeenCalled();
+  });
+
+  it('keeps the run and feed when points cannot be awarded', async () => {
+    awardForActivity.mockRejectedValueOnce(new Error('ranking unavailable'));
+
+    await expect(
+      useCase.execute('user-1', {
+        startTime: '2026-11-27T08:00:00.000Z',
+        endTime: '2026-11-27T08:28:45.000Z',
+        durationSeconds: 1725,
+        distanceMeters: 5200,
+        trackpoints: [],
+      }),
+    ).resolves.toMatchObject({ id: 'run-1' });
+
+    expect(createPost).toHaveBeenCalled();
   });
 });

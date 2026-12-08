@@ -43,6 +43,7 @@ export class PostsService {
     const content = dto.content?.trim() || null;
     const imageUrls = dto.imageUrls ?? [];
     const videoUrls = dto.videoUrls ?? [];
+    const requestedVisibility = dto.visibility;
 
     if (
       !content &&
@@ -61,7 +62,9 @@ export class PostsService {
     }
 
     const visibility =
-      (await this.repository.getActivityVisibility?.(userId)) ?? 'friends';
+      requestedVisibility ??
+      (await this.repository.getActivityVisibility?.(userId)) ??
+      'friends';
 
     const post = await this.repository.createPost({
       userId,
@@ -250,11 +253,7 @@ export class PostsService {
     };
   }
 
-  async listComments(
-    viewerId: string,
-    postId: string,
-    query: CommentQueryDto,
-  ) {
+  async listComments(viewerId: string, postId: string, query: CommentQueryDto) {
     const post = await this.requirePost(postId);
     const comments = await this.repository.listComments(
       postId,

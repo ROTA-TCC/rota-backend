@@ -84,6 +84,30 @@ describe('ClubsService', () => {
     service = new ClubsService(repository, socialRepository, feedService);
   });
 
+  it('list inclui a descrição do clube', async () => {
+    repository.list.mockResolvedValueOnce([
+      {
+        id: 'club-1',
+        name: 'Running Rebels',
+        description: 'Treinos para corredores avançados.',
+        location: 'São Paulo, BR',
+        coverUrl: null,
+        logoUrl: null,
+        members: 12,
+        challengeTargetKm: null,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      },
+    ]);
+
+    const result = await service.list({ limit: 20, offset: 0 });
+
+    expect(result[0]).toMatchObject({
+      id: 'club-1',
+      description: 'Treinos para corredores avançados.',
+      members: 12,
+    });
+  });
+
   it('monta o detalhe com desafio coletivo e vínculo do visitante', async () => {
     const result = await service.getClub('club-1', 'user-1');
 
@@ -128,7 +152,43 @@ describe('ClubsService', () => {
       day: 12,
       time: '06:30',
       distanceLabel: '15 km / 21 km',
+      durationMin: 60,
     });
+  });
+
+  it('persiste a duração informada para novos treinos', async () => {
+    repository.findMembership.mockResolvedValueOnce({ role: 'OWNER' });
+
+    await service.createEvent('club-1', 'owner-1', {
+      title: 'Treino técnico',
+      startsAt: '2026-10-20T06:30:00.000Z',
+      durationMin: 45,
+    });
+
+    expect(repository.createEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ durationMin: 45 }),
+    );
+  });
+
+  it('confirma e cancela presença de membros em treinos', async () => {
+    repository.findMembership.mockResolvedValue({ role: 'MEMBER' });
+    repository.findEventById = jest.fn().mockResolvedValue({ id: 'event-1' });
+    repository.addEventAttendee = jest.fn().mockResolvedValue(undefined);
+    repository.removeEventAttendee = jest.fn().mockResolvedValue(undefined);
+    repository.countEventAttendees = jest.fn().mockResolvedValue(1);
+
+    await expect(service.joinEvent('club-1', 'event-1', 'user-1')).resolves.toMatchObject({
+      attending: true,
+      attendeesCount: 1,
+    });
+    expect(repository.addEventAttendee).toHaveBeenCalledWith('event-1', 'user-1');
+
+    repository.countEventAttendees.mockResolvedValue(0);
+    await expect(service.leaveEvent('club-1', 'event-1', 'user-1')).resolves.toMatchObject({
+      attending: false,
+      attendeesCount: 0,
+    });
+    expect(repository.removeEventAttendee).toHaveBeenCalledWith('event-1', 'user-1');
   });
 
   it('gera ranking com posição e distância em km', async () => {

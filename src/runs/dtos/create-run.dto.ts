@@ -8,6 +8,9 @@ import {
   ValidateNested,
   Min,
   IsIn,
+  IsBoolean,
+  ArrayMaxSize,
+  Matches,
 } from 'class-validator';
 import { Type, Expose } from 'class-transformer';
 import type {
@@ -67,12 +70,18 @@ export class CreateRunDto implements CreateRunInterface {
   @IsOptional()
   @Expose({ name: 'calories' })
   @IsNumber()
+  @Min(0)
   calories?: number;
 
   @IsOptional()
   @IsString()
   @MaxLength(120)
   title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
 
   @IsOptional()
   @IsString()
@@ -106,6 +115,36 @@ export class CreateRunDto implements CreateRunInterface {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  muteActivity?: boolean;
+
+  @IsOptional()
+  @IsIn(['public', 'friends', 'private'])
+  visibility?: 'public' | 'friends' | 'private';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(4)
+  @IsString({ each: true })
+  @MaxLength(2048, { each: true })
+  @Matches(/^(https?:\/\/|\/uploads\/)/i, {
+    each: true,
+    message: 'imageUrls deve conter URLs de imagem válidas',
+  })
+  imageUrls?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(4)
+  @IsString({ each: true })
+  @MaxLength(2048, { each: true })
+  @Matches(/^(https?:\/\/|\/uploads\/)/i, {
+    each: true,
+    message: 'videoUrls deve conter URLs de vídeo válidas',
+  })
+  videoUrls?: string[];
 
   @IsArray()
   @ValidateNested({ each: true })
