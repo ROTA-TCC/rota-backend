@@ -64,6 +64,15 @@ export const pointReasonEnum = pgEnum('PointReason', [
 ]);
 export type PointReason = (typeof pointReasonEnum.enumValues)[number];
 
+/** Género declarado no perfil; usado em filtros do ranking e na edição de perfil. */
+export const profileGenderEnum = pgEnum('ProfileGender', [
+  'MASCULINO',
+  'FEMININO',
+  'OUTRO',
+  'PREFIRO_NAO_DIZER',
+]);
+export type ProfileGender = (typeof profileGenderEnum.enumValues)[number];
+
 export const users = pgTable('User', {
   id: text('id')
     .primaryKey()
@@ -181,6 +190,7 @@ export const profiles = pgTable('profiles', {
   peso: doublePrecision('peso'),
   altura: doublePrecision('altura'),
   idade: integer('idade'),
+  genero: profileGenderEnum('genero'),
   nivelDificuldade: text('nivelDificuldade'),
 
   avatarUrl: text('avatar_url'),
@@ -246,6 +256,22 @@ export const clubMembers = pgTable(
     userClubsIndex: index('club_members_user_index').on(table.userId),
   }),
 );
+
+/** Desafios coletivos do clube. Um clube pode ter vários (até 5). */
+export const clubChallenges = pgTable('club_challenges', {
+  id: text('id')
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  clubId: text('club_id')
+    .notNull()
+    .references(() => clubs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  targetKm: doublePrecision('target_km').notNull(),
+  startsAt: timestamp('starts_at'),
+  endsAt: timestamp('ends_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
 
 export const clubEvents = pgTable(
   'club_events',
@@ -702,3 +728,152 @@ export const plannedRoutes = pgTable(
     ),
   }),
 );
+
+/* -------------------------------------------------------------------- */
+/* Notificações                                                          */
+/* -------------------------------------------------------------------- */
+
+/** Canal de entrega de uma notificação. */
+export const notificationChannelEnum = pgEnum('NotificationChannel', [
+  'in_app',
+  'push',
+]);
+export type NotificationChannel =
+  (typeof notificationChannelEnum.enumValues)[number];
+
+/** Categoria de uma notificação (MVP social). */
+export const notificationCategoryEnum = pgEnum('NotificationCategory', [
+  'social',
+]);
+export type NotificationCategory =
+  (typeof notificationCategoryEnum.enumValues)[number];
+
+/** Notificação in-app de um usuário. */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: text('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Tipo estável, ex.: `post.liked`, `comment.created`, `user.followed`. */
+    type: text('type').notNull(),
+    category: notificationCategoryEnum('category').default('social').notNull(),
+    /** Quem gerou a notificação (null para sistema). */
+    actorId: text('actor_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    entityType: text('entity_type'),
+    entityId: text('entity_id'),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    /** Payload extra para deep link (postId, commentId, deepLink, ...). */
+    data: jsonb('data')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    /** Chave de idempotência; única por usuário quando presente. */
+    dedupeKey: text('dedupe_key'),
+    readAt: timestamp('read_at'),
+    seenAt: timestamp('seen_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    userCreatedIndex: index('notifications_user_created_index').on(
+      table.userId,
+      table.createdAt,
+    ),
+    userUnreadIndex: index('notifications_user_unread_index').on(
+      table.userId,
+      table.readAt,
+    ),
+    userTypeIndex: index('notifications_user_type_index').on(
+      table.userId,
+      table.type,
+    ),
+    dedupeUnique: uniqueIndex('notifications_user_dedupe_unique')
+      .on(table.userId, table.dedupeKey)
+      .where(sql`${table.dedupeKey} is not null`),
+  }),
+);
+
+/** Preferência por tipo × canal. Ausência de linha = habilitado. */
+export const notificationPreferences = pgTable(
+  'notification_preferences',
+  {
+    id: text('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Tipo da notificação (ex.: `post.liked`) ou `*` para a categoria toda. */
+    type: text('type').notNull(),
+    category: notificationCategoryEnum('category').default('social').notNull(),
+    channel: notificationChannelEnum('channel').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    prefUnique: uniqueIndex('notification_preferences_unique').on(
+      table.userId,
+      table.type,
+      table.channel,
+    ),
+    userIndex: index('notification_preferences_user_index').on(table.userId),
+  }),
+);
+
+/** Configurações globais por usuário. */
+export const notificationSettings = pgTable('notification_settings', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** "Pausar notificações". */
+  pauseAll: boolean('pause_all').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+/** Token de push (Expo) por dispositivo. */
+export const pushTokens = pgTable(
+  'push_tokens',
+  {
+    id: text('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    token: text('token').notNull().unique(),
+    platform: text('platform').notNull(), // ios | android
+    deviceId: text('device_id'),
+    appVersion: text('app_version'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    lastUsedAt: timestamp('last_used_at').defaultNow().notNull(),
+    revokedAt: timestamp('revoked_at'),
+  },
+  (table) => ({
+    userIndex: index('push_tokens_user_index').on(table.userId),
+  }),
+);
+
+/** Configurações gerais por usuário ("Configurações gerais" + subpáginas), guardadas como mapa chave→valor. */
+export const userSettings = pgTable('user_settings', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** Mapa chave→valor (ex.: `{ "units.system": "metric", "audio.frequency": "1km" }`). */
+  settings: jsonb('settings')
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default(sql`'{}'::jsonb`),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+});

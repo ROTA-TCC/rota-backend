@@ -55,6 +55,7 @@ describe('MailOrchestrator', () => {
     const mailOptions = {
       to: 'user@example.com',
       subject: 'Security Alert',
+      template: 'security-alert',
       html: '<p>New login detected</p>',
       context: { alias: 'TestUser' },
     };
@@ -79,6 +80,7 @@ describe('MailOrchestrator', () => {
       orchestrator.send({
         to: 'user@example.com',
         subject: 'Test',
+        template: 'test',
         html: 'Content',
         context: { alias: 'TestUser' },
       }),

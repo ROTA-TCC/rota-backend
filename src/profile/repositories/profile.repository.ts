@@ -19,6 +19,7 @@ export class ProfileRepository {
         peso: schema.profiles.peso,
         altura: schema.profiles.altura,
         idade: schema.profiles.idade,
+        genero: schema.profiles.genero,
         nivelDificuldade: schema.profiles.nivelDificuldade,
         avatarUrl: schema.profiles.avatarUrl,
         bio: schema.profiles.bio,
@@ -44,6 +45,7 @@ export class ProfileRepository {
       peso,
       altura,
       idade,
+      genero,
       nivelDificuldade,
       avatarUrl,
       bio,
@@ -74,6 +76,7 @@ export class ProfileRepository {
           peso,
           altura,
           idade,
+          genero,
           nivelDificuldade,
           avatarUrl,
           bio,
@@ -89,6 +92,7 @@ export class ProfileRepository {
             peso: peso !== undefined ? peso : sql`profiles.peso`,
             altura: altura !== undefined ? altura : sql`profiles.altura`,
             idade: idade !== undefined ? idade : sql`profiles.idade`,
+            genero: genero !== undefined ? genero : sql`profiles.genero`,
             nivelDificuldade:
               nivelDificuldade !== undefined
                 ? nivelDificuldade
@@ -96,7 +100,8 @@ export class ProfileRepository {
             avatarUrl:
               avatarUrl !== undefined ? avatarUrl : sql`profiles.avatar_url`,
             bio: bio !== undefined ? bio : sql`profiles.bio`,
-            fullName: fullName !== undefined ? fullName : sql`profiles.full_name`,
+            fullName:
+              fullName !== undefined ? fullName : sql`profiles.full_name`,
             phone: phone !== undefined ? phone : sql`profiles.phone`,
             hideoutLocation: hideoutExpr ?? sql`profiles."hideoutLocation"`,
             hideoutRadius:

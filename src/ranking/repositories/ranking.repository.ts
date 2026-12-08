@@ -1,6 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { SQL, and, asc, eq, gte, lte, sql } from 'drizzle-orm';
+import {
+  AnyColumn,
+  SQL,
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  sql,
+} from 'drizzle-orm';
 import { DRIZZLE } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
 
@@ -14,18 +27,36 @@ export interface RankingRow {
   rank: number;
 }
 
+export interface RankingFilter {
+  viewerId?: string;
+  category?: 'all' | 'friends' | 'age' | 'gender';
+  search?: string;
+}
+
+export interface RankingTraits {
+  idade: number | null;
+  genero: string | null;
+}
+
+export interface RankingMoverRow extends RankingRow {
+  previousRank: number;
+}
+
+/** Colunas da subconsulta de ranking usadas para montar filtros. */
+interface RankedSubquery {
+  userId: AnyColumn;
+  alias: AnyColumn;
+}
+
 @Injectable()
 export class RankingRepository {
   constructor(@Inject(DRIZZLE) private readonly db: Db) {}
 
-  /** Ranking global. `since` filtra a janela; `asOf` permite posições históricas. */
-  async leaderboard(
-    asOf: Date,
-    since: Date | null,
-    limit: number,
-    offset: number,
-    userId?: string,
-  ): Promise<RankingRow[]> {
+  /**
+   * Subconsulta base do ranking: soma do ledger por usuário e posição global
+   * num instante `asOf`. Usada pelo ranking atual, pelo histórico e pelos deltas.
+   */
+  private rankedQuery(asOf: Date, since: Date | null) {
     const pointConditions: SQL[] = [
       lte(schema.pointTransactions.earnedAt, asOf),
     ];
@@ -45,32 +76,190 @@ export class RankingRepository {
       .groupBy(schema.pointTransactions.userId)
       .as('totals');
 
-    // A posição é calculada antes do filtro do usuário; caso contrário,
-    // uma consulta individual sempre devolveria o rank 1.
-    const ranked = this.db
-      .select({
-        userId: schema.users.id,
-        alias: schema.users.alias,
-        avatarUrl: schema.profiles.avatarUrl,
-        points: sql<number>`coalesce(${totals.points}, 0)::int`.as('points'),
-        rank: sql<number>`row_number() over (
+    return (
+      this.db
+        .select({
+          userId: schema.users.id,
+          alias: schema.users.alias,
+          avatarUrl: schema.profiles.avatarUrl,
+          points: sql<number>`coalesce(${totals.points}, 0)::int`.as('points'),
+          rank: sql<number>`row_number() over (
           order by coalesce(${totals.points}, 0) desc,
                    ${schema.users.createdAt} asc,
                    ${schema.users.alias} asc
         )::int`.as('rank'),
-      })
-      .from(schema.users)
-      .leftJoin(totals, eq(schema.users.id, totals.userId))
-      .leftJoin(schema.profiles, eq(schema.profiles.userId, schema.users.id))
-      .as('ranked');
+        })
+        .from(schema.users)
+        .leftJoin(totals, eq(schema.users.id, totals.userId))
+        .leftJoin(schema.profiles, eq(schema.profiles.userId, schema.users.id))
+        // Sem isso, usuários criados depois de `asOf` apareceriam no passado com 0 pt.
+        .where(lte(schema.users.createdAt, asOf))
+    );
+  }
+
+  /** Ranking global. `since` filtra a janela; `asOf` permite posições históricas. */
+  async leaderboard(
+    asOf: Date,
+    since: Date | null,
+    limit: number,
+    offset: number,
+    filter: RankingFilter = {},
+  ): Promise<RankingRow[]> {
+    const ranked = this.rankedQuery(asOf, since).as('ranked');
+    const conditions = await this.filterConditions(ranked, filter);
 
     const query = this.db.select().from(ranked).orderBy(asc(ranked.rank));
-    const filtered = userId ? query.where(eq(ranked.userId, userId)) : query;
+    const filtered = conditions.length
+      ? query.where(and(...conditions))
+      : query;
     return filtered.limit(limit).offset(offset);
   }
 
+  /** Características do visitante usadas nas categorias "Idade" e "Género". */
+  async viewerTraits(userId: string): Promise<RankingTraits> {
+    const [row] = await this.db
+      .select({ idade: schema.profiles.idade, genero: schema.profiles.genero })
+      .from(schema.profiles)
+      .where(eq(schema.profiles.userId, userId))
+      .limit(1);
+    return { idade: row?.idade ?? null, genero: row?.genero ?? null };
+  }
+
+  /** Posições de um conjunto de usuários num instante passado (para o delta). */
+  async ranksAt(asOf: Date, userIds: string[]): Promise<Map<string, number>> {
+    if (userIds.length === 0) return new Map();
+
+    const ranked = this.rankedQuery(asOf, null).as('ranked');
+    const rows = await this.db
+      .select({ userId: ranked.userId, rank: ranked.rank })
+      .from(ranked)
+      .where(inArray(ranked.userId, userIds));
+
+    return new Map(rows.map((row) => [row.userId, row.rank]));
+  }
+
+  /** Quem mais ganhou e quem mais perdeu posições entre dois instantes. */
+  async movers(
+    asOf: Date,
+    previousAsOf: Date,
+    limit: number,
+  ): Promise<{ up: RankingMoverRow[]; down: RankingMoverRow[] }> {
+    const current = this.rankedQuery(asOf, null).as('current_rank');
+    const previous = this.rankedQuery(previousAsOf, null).as('previous_rank');
+
+    // O Drizzle não qualifica colunas definidas via `sql.as()` ao juntar duas
+    // subconsultas com os mesmos nomes ("points"/"rank"), o que gera
+    // "column reference is ambiguous" no Postgres. Qualificamos à mão.
+    const currentRank = sql<number>`"current_rank"."rank"`;
+    const currentPoints = sql<number>`"current_rank"."points"`;
+    const previousRank = sql<number>`"previous_rank"."rank"`;
+    const delta = sql<number>`${previousRank} - ${currentRank}`;
+
+    const base = () =>
+      this.db
+        .select({
+          userId: current.userId,
+          alias: current.alias,
+          avatarUrl: current.avatarUrl,
+          points: currentPoints,
+          rank: currentRank,
+          previousRank,
+        })
+        .from(current)
+        .innerJoin(previous, eq(previous.userId, current.userId));
+
+    const [up, down] = await Promise.all([
+      base()
+        .where(and(sql`${currentPoints} > 0`, sql`${delta} > 0`))
+        .orderBy(desc(delta), asc(currentRank))
+        .limit(limit),
+      base()
+        .where(and(sql`${currentPoints} > 0`, sql`${delta} < 0`))
+        .orderBy(asc(delta), asc(currentRank))
+        .limit(limit),
+    ]);
+
+    return { up, down };
+  }
+
   async findPosition(userId: string, asOf: Date, since: Date | null) {
-    const [row] = await this.leaderboard(asOf, since, 1, 0, userId);
+    const ranked = this.rankedQuery(asOf, since).as('ranked');
+    const [row] = await this.db
+      .select()
+      .from(ranked)
+      .where(eq(ranked.userId, userId))
+      .limit(1);
     return row ?? null;
+  }
+
+  /* ----------------------------- Auxiliares ---------------------------- */
+
+  private async filterConditions(
+    ranked: RankedSubquery,
+    filter: RankingFilter,
+  ): Promise<SQL[]> {
+    const conditions: SQL[] = [];
+
+    const search = filter.search?.trim();
+    if (search) {
+      conditions.push(ilike(ranked.alias, `%${search}%`));
+    }
+
+    if (!filter.viewerId) return conditions;
+
+    if (filter.category === 'friends') {
+      conditions.push(
+        exists(
+          this.db
+            .select({ one: sql`1` })
+            .from(schema.follows)
+            .where(
+              and(
+                eq(schema.follows.followerId, filter.viewerId),
+                eq(schema.follows.followingId, ranked.userId),
+              ),
+            ),
+        ),
+      );
+    }
+
+    if (filter.category === 'age' || filter.category === 'gender') {
+      const traits = await this.viewerTraits(filter.viewerId);
+
+      if (filter.category === 'age' && traits.idade != null) {
+        const bucketStart = Math.floor(traits.idade / 10) * 10;
+        conditions.push(
+          exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(schema.profiles)
+              .where(
+                and(
+                  eq(schema.profiles.userId, ranked.userId),
+                  sql`${schema.profiles.idade} between ${bucketStart} and ${bucketStart + 9}`,
+                ),
+              ),
+          ),
+        );
+      }
+
+      if (filter.category === 'gender' && traits.genero) {
+        conditions.push(
+          exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(schema.profiles)
+              .where(
+                and(
+                  eq(schema.profiles.userId, ranked.userId),
+                  sql`${schema.profiles.genero} = ${traits.genero}`,
+                ),
+              ),
+          ),
+        );
+      }
+    }
+
+    return conditions;
   }
 }

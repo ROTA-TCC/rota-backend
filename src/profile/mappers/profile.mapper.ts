@@ -7,7 +7,10 @@ export class ProfileMapper {
   toDomain(raw: any): Profile | null {
     if (!raw) return null;
 
-    const hasHideoutZone = raw.latitude !== null && raw.longitude !== null && raw.hideoutRadius !== null;
+    const hasHideoutZone =
+      raw.latitude !== null &&
+      raw.longitude !== null &&
+      raw.hideoutRadius !== null;
 
     const hideoutZone = hasHideoutZone
       ? new HideoutZoneVO(raw.latitude, raw.longitude, raw.hideoutRadius)
@@ -19,6 +22,7 @@ export class ProfileMapper {
       raw.peso,
       raw.altura,
       raw.idade,
+      raw.genero,
       raw.nivelDificuldade,
       hideoutZone,
     );

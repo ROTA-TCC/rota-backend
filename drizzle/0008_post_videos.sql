@@ -1,0 +1,1 @@
+ALTER TABLE "posts" ADD COLUMN "video_urls" jsonb DEFAULT '[]'::jsonb NOT NULL;

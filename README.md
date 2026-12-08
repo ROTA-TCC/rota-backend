@@ -1,6 +1,6 @@
 # Rota - Backend API
 
-Este é o repositório do serviço de backend do projeto Rota, desenvolvido com NestJS e Prisma para atender ao sistema de mobilidade urbana (TCC).
+Este é o repositório do serviço de backend do projeto Rota, desenvolvido com NestJS e Drizzle ORM para atender ao sistema de mobilidade urbana (TCC).
 
 ## 1. Execução Local
 
@@ -9,7 +9,7 @@ Esta seção descreve como configurar o projeto diretamente em sua máquina.
 ### Pré-requisitos
 *   **Node.js:** Versão 22 ou superior.
 *   **Gerenciador de pacotes:** pnpm (recomendado).
-*   **Banco de Dados:** PostgreSQL (conforme definido na URL de conexão do Prisma).
+*   **Banco de Dados:** PostgreSQL com **PostGIS** (conforme `DATABASE_URL`).
 
 ### Passo a passo
 1.  **Configuração do Ambiente:**
@@ -21,10 +21,12 @@ Esta seção descreve como configurar o projeto diretamente em sua máquina.
     pnpm install
     ```
 
-3.  **Geração do Prisma Client:**
+3.  **Aplicar migrations (Drizzle):**
     ```bash
-    pnpm prisma generate
+    pnpm drizzle:migrate
     ```
+
+    > As migrations `drizzle/0000..0012` **não são totalmente standalone num DB vazio**: `0000` altera tabelas-base que devem já existir e `CREATE EXTENSION postgis` aparece em `0010`. Use PostgreSQL+PostGIS com schema base provisionado.
 
 4.  **Iniciar em modo de desenvolvimento:**
     ```bash
@@ -59,7 +61,7 @@ O projeto inclui um arquivo `Dockerfile` otimizado para produção, utilizando m
 
 ## Estrutura do Projeto e Tecnologias
 *   **Framework:** NestJS
-*   **ORM:** Prisma
+*   **ORM:** Drizzle ORM (`drizzle-kit`; **não** Prisma)
 *   **Gerenciamento de pacotes:** pnpm
 *   **Monitoramento:** Sentry
 *   **Filas:** BullMQ (com Redis)
@@ -188,7 +190,7 @@ O ranking é global e calculado a partir de um ledger de pontos (`point_transact
 
 O histórico é calculado a partir dos próprios lançamentos de pontos, sem snapshots ou job agendado: para cada semana/mês, o backend soma as conquistas até o fim do período e recalcula a posição. `POST /activities/runs`, `/activities/cycling` e `/runs` alimentam a pontuação automaticamente.
 
-As migrations aplicáveis são `drizzle/0000_social_features.sql`, `0001_profile_contact_fields.sql`, `0002_clubs_features.sql`, `0003_activities_goals.sql`, `0004_run_details.sql` e `0005_ranking_points.sql`:
+Há migrations `drizzle/0000_*.sql` … `0012_*.sql` (13 no total; payment em `0009`, notifications em `0012`, PostGIS em `0010`, etc.). Aplicar com `pnpm drizzle:migrate`. Exemplos:
 
 ```bash
 pnpm drizzle:migrate

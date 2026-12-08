@@ -7,6 +7,7 @@ export class Profile {
     public readonly peso?: number | null,
     public readonly altura?: number | null,
     public readonly idade?: number | null,
+    public readonly genero?: string | null,
     public readonly nivelDificuldade?: string | null,
     public readonly mapaOcultacao?: HideoutZoneVO | null,
   ) {}

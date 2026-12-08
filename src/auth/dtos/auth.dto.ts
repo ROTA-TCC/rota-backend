@@ -19,7 +19,7 @@ export class RegisterDto implements RegisterInterface {
 }
 
 export class LoginDto implements LoginInterface {
-  @IsEmail()
+  @IsString()
   email: string;
 
   @IsString()

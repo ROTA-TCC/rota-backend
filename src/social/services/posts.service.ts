@@ -1,4 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { SocialEvent } from '../../notifications/notification.types';
 import { EntityNotFoundError } from '../../common/domain/errors/entity-not-found.error';
 import { BusinessRuleError } from '../../common/domain/errors/business-rule.error';
 import { SocialRepository } from '../repositories/social.repository';
@@ -32,6 +34,7 @@ export class PostsService {
   constructor(
     private readonly repository: SocialRepository,
     private readonly feedService: FeedService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /* --------------------------- Publicações --------------------------- */
@@ -63,6 +66,13 @@ export class PostsService {
       content,
       imageUrls,
       videoUrls,
+    });
+
+    this.eventEmitter.emit(SocialEvent.PostCreated, {
+      postId: post.id,
+      actorId: userId,
+      content,
+      runId: dto.runId ?? null,
     });
 
     return this.feedService.getPost(userId, post.id);
@@ -145,6 +155,16 @@ export class PostsService {
       await this.repository.removeLike(postId, userId);
     } else {
       await this.repository.addLike(postId, userId);
+      // Notifica autor do post (kudos). `post` já carregado acima.
+      const post = await this.repository.findPostById(postId);
+      if (post) {
+        this.eventEmitter.emit(SocialEvent.PostLiked, {
+          postId,
+          actorId: userId,
+          recipientId: post.userId,
+          isRun: Boolean(post.runId),
+        });
+      }
     }
 
     const engagement = await this.repository.getEngagement([postId], userId);
@@ -182,12 +202,37 @@ export class PostsService {
     const post = await this.requirePost(postId);
     const parentId = await this.resolveCommentParent(postId, dto.parentId);
 
+    const content = this.normalizeCommentContent(dto.content);
     const comment = await this.repository.createComment({
       postId,
       userId,
       parentId,
-      content: this.normalizeCommentContent(dto.content),
+      content,
     });
+
+    // Notifica autor do post (comentário novo).
+    this.eventEmitter.emit(SocialEvent.CommentCreated, {
+      commentId: comment.id,
+      postId,
+      actorId: userId,
+      recipientId: post.userId,
+      parentId,
+      content,
+    });
+
+    // Notifica autor do comentário pai (resposta).
+    if (parentId) {
+      const parent = await this.repository.findCommentById(parentId);
+      if (parent) {
+        this.eventEmitter.emit(SocialEvent.CommentReplied, {
+          commentId: comment.id,
+          postId,
+          actorId: userId,
+          recipientId: parent.userId,
+          content,
+        });
+      }
+    }
 
     const [view, engagement] = await Promise.all([
       this.repository.findCommentWithAuthor(comment.id, userId),
@@ -251,17 +296,31 @@ export class PostsService {
     }
 
     await this.repository.deleteComment(commentId);
-    return { id: commentId, deleted: true };
+    const engagement = await this.repository.getEngagement(
+      [comment.postId],
+      userId,
+    );
+    return {
+      id: commentId,
+      deleted: true,
+      comments: engagement.comments.get(comment.postId) ?? 0,
+    };
   }
 
   async toggleCommentLike(userId: string, commentId: string) {
-    await this.requireComment(commentId);
+    const comment = await this.requireComment(commentId);
 
     const existing = await this.repository.findCommentLike(commentId, userId);
     if (existing) {
       await this.repository.removeCommentLike(commentId, userId);
     } else {
       await this.repository.addCommentLike(commentId, userId);
+      this.eventEmitter.emit(SocialEvent.CommentLiked, {
+        commentId,
+        postId: comment.postId,
+        actorId: userId,
+        recipientId: comment.userId,
+      });
     }
 
     const likes = await this.repository.countCommentLikes(commentId);

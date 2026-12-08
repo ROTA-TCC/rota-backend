@@ -1,4 +1,5 @@
 import './env-loader.js';
+import { resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
@@ -31,8 +32,20 @@ async function bootstrap() {
   });
 
   // Fotos de perfil e imagens de publicações enviadas pela API.
+  // Os nomes são UUIDs imutáveis, então o cliente pode cachear por muito tempo.
   app.useStaticAssets(getUploadsRoot(), {
     prefix: '/uploads/',
+    maxAge: '365d',
+    immutable: true,
+    index: false,
+  });
+
+  // Assets empacotados (ex.: imagens padrão de clube servidas quando não há imagem).
+  app.useStaticAssets(resolve(process.cwd(), 'assets'), {
+    prefix: '/assets/',
+    maxAge: '365d',
+    immutable: true,
+    index: false,
   });
 
   const logger = app.get(Logger);

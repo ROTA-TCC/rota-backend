@@ -11,6 +11,7 @@ import { UserId } from '../../auth/decorators/user-id.decorator';
 import { TransformInterceptor } from '../../common/interceptors/transform.interceptor';
 import { PaginationDto } from '../../social/dtos/pagination.dto';
 import {
+  RankingChangesQueryDto,
   RankingEvolutionQueryDto,
   RankingLeaderboardQueryDto,
   RankingQueryDto,
@@ -26,9 +27,23 @@ export class RankingController {
   constructor(private readonly rankingService: RankingService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Ranking global de pontos' })
-  leaderboard(@Query() query: RankingLeaderboardQueryDto) {
-    return this.rankingService.leaderboard(query, query);
+  @ApiOperation({
+    summary:
+      'Ranking global de pontos com variação de posição (avançou/perdeu) e filtros',
+  })
+  leaderboard(
+    @UserId() userId: string,
+    @Query() query: RankingLeaderboardQueryDto,
+  ) {
+    return this.rankingService.leaderboard(query, query, userId);
+  }
+
+  @Get('changes')
+  @ApiOperation({
+    summary: 'Quem mais avançou e quem mais perdeu posições no período',
+  })
+  changes(@Query() query: RankingChangesQueryDto) {
+    return this.rankingService.changes(query);
   }
 
   @Get('evolution')

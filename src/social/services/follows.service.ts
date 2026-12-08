@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { SocialEvent } from '../../notifications/notification.types';
 import { EntityNotFoundError } from '../../common/domain/errors/entity-not-found.error';
 import { BusinessRuleError } from '../../common/domain/errors/business-rule.error';
 import { SocialRepository } from '../repositories/social.repository';
@@ -6,7 +8,10 @@ import { PaginationDto } from '../dtos/pagination.dto';
 
 @Injectable()
 export class FollowsService {
-  constructor(private readonly repository: SocialRepository) {}
+  constructor(
+    private readonly repository: SocialRepository,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
 
   async toggle(followerId: string, followingId: string) {
     if (followerId === followingId) {
@@ -23,6 +28,10 @@ export class FollowsService {
       await this.repository.removeFollow(followerId, followingId);
     } else {
       await this.repository.addFollow(followerId, followingId);
+      this.eventEmitter.emit(SocialEvent.UserFollowed, {
+        actorId: followerId,
+        recipientId: followingId,
+      });
     }
 
     const stats = await this.repository.getUserStats(followingId);

@@ -36,12 +36,9 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Prisma generate
-        run: pnpm prisma generate
-
       - name: Run Migrations
         continue-on-error: true
-        run: pnpm prisma migrate deploy
+        run: pnpm drizzle:migrate
 
       - name: Lint
         continue-on-error: true

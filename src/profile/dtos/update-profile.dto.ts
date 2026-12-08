@@ -6,12 +6,14 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type {
   UpdateProfileDto as UpdateProfileInterface,
   HideoutZoneDto as HideoutZoneInterface,
 } from '@ROTA-TCC/types';
+import { profileGenderEnum } from '../../drizzle/schema';
 
 export class MapaOcultacaoDto implements HideoutZoneInterface {
   @IsNumber()
@@ -36,6 +38,11 @@ export class UpdateProfileDto implements UpdateProfileInterface {
   @IsOptional()
   @IsNumber()
   idade?: number;
+
+  /** Género declarado; usado nos filtros do ranking e no perfil. */
+  @IsOptional()
+  @IsIn(profileGenderEnum.enumValues)
+  genero?: (typeof profileGenderEnum.enumValues)[number];
 
   @IsOptional()
   @IsString()

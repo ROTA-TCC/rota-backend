@@ -1,14 +1,20 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { getUploadsDirectory } from '../../common/storage/uploads.storage';
 import { EntityNotFoundError } from '../../common/domain/errors/entity-not-found.error';
 import { BusinessRuleError } from '../../common/domain/errors/business-rule.error';
-import { ClubsRepository } from '../repositories/clubs.repository';
+import { ClubsRepository, MAX_CLUB_CHALLENGES, type ClubChallengeRow } from '../repositories/clubs.repository';
 import { SocialRepository } from '../../social/repositories/social.repository';
 import { FeedService } from '../../social/services/feed.service';
 import { CreateClubDto } from '../dtos/create-club.dto';
+import { CreateClubChallengeDto } from '../dtos/create-club-challenge.dto';
 import { CreateClubEventDto } from '../dtos/create-club-event.dto';
 import { CreateClubPostDto } from '../dtos/create-club-post.dto';
 import { PaginationDto } from '../../social/dtos/pagination.dto';
 import { EventsQueryDto, LeaderboardQueryDto } from '../dtos/club-queries.dto';
+import { DEFAULT_CLUB_COVER_PATH, DEFAULT_CLUB_LOGO_PATH, defaultClubCoverUrl, defaultClubLogoUrl, ensureClubImages } from '../club-image.defaults';
 
 interface ClubRow {
   id: string;
@@ -51,17 +57,9 @@ export class ClubsService {
         name: dto.name.trim(),
         description: dto.description?.trim() || null,
         location: dto.location?.trim() || null,
-        coverUrl: dto.coverUrl ?? null,
-        logoUrl: dto.logoUrl ?? null,
-        challengeTitle: dto.challengeTitle?.trim() || null,
-        challengeDescription: dto.challengeDescription?.trim() || null,
-        challengeTargetKm: dto.challengeTargetKm ?? null,
-        challengeStartsAt: dto.challengeStartsAt
-          ? new Date(dto.challengeStartsAt)
-          : null,
-        challengeEndsAt: dto.challengeEndsAt
-          ? new Date(dto.challengeEndsAt)
-          : null,
+        // Cria imagem padrão no backend quando o clube não tem capa/logo.
+        coverUrl: dto.coverUrl?.trim() ? dto.coverUrl : DEFAULT_CLUB_COVER_PATH,
+        logoUrl: dto.logoUrl?.trim() ? dto.logoUrl : DEFAULT_CLUB_LOGO_PATH,
         createdBy: userId,
       },
       userId,
@@ -75,16 +73,19 @@ export class ClubsService {
       pagination.limit ?? 20,
       pagination.offset ?? 0,
     );
-    return clubs.map((club) => ({
-      id: club.id,
-      name: club.name,
-      location: club.location,
-      coverUrl: club.coverUrl,
-      logoUrl: club.logoUrl,
-      members: Number(club.members ?? 0),
-      challengeTargetKm: club.challengeTargetKm,
-      createdAt: club.createdAt,
-    }));
+    return clubs.map((club) => {
+      const { coverUrl, logoUrl } = ensureClubImages(club);
+      return {
+        id: club.id,
+        name: club.name,
+        location: club.location,
+        coverUrl,
+        logoUrl,
+        members: Number(club.members ?? 0),
+        challengeTargetKm: club.challengeTargetKm,
+        createdAt: club.createdAt,
+      };
+    });
   }
 
   async getClub(clubId: string, viewerId: string) {
@@ -94,23 +95,134 @@ export class ClubsService {
       this.repository.findMembership(clubId, viewerId),
     ]);
 
+    const challenges = await this.listChallenges(clubId);
+    const legacyChallenge = await this.toChallenge(club);
+    const hasLegacyChallenge = legacyChallenge?.targetKm != null;
     return {
       id: club.id,
       name: club.name,
       description: club.description,
       location: club.location,
-      coverUrl: club.coverUrl,
-      logoUrl: club.logoUrl,
+      coverUrl: club.coverUrl?.trim() ? club.coverUrl : defaultClubCoverUrl(),
+      logoUrl: club.logoUrl?.trim() ? club.logoUrl : defaultClubLogoUrl(),
       creator: club.creator,
       createdAt: club.createdAt,
       stats: { members },
-      challenge: await this.toChallenge(club),
+      challenge: challenges[0] ?? (hasLegacyChallenge ? legacyChallenge : null),
+      // Múltiplos desafios por clube (até MAX_CLUB_CHALLENGES).
+      challenges: challenges.length ? challenges : (hasLegacyChallenge ? [legacyChallenge] : []),
       viewer: {
         isMember: Boolean(membership),
         role: membership?.role ?? null,
         isOwner: club.creator.id === viewerId,
       },
     };
+  }
+
+  /* ------------------------------ Desafio ------------------------------ */
+
+  /**
+   * Cria/atualiza o desafio coletivo do clube. Ação separada da criação do
+   * clube; somente o fundador (owner) pode definir.
+   */
+  async setChallenge(clubId: string, userId: string, dto: CreateClubChallengeDto) {
+    const club = await this.requireClub(clubId);
+    const membership = await this.requireMembership(clubId, userId);
+
+    if (membership.role !== 'OWNER' && club.creator.id !== userId) {
+      throw new ForbiddenException(
+        'Somente o fundador pode criar o desafio do clube',
+      );
+    }
+
+    await this.repository.updateChallenge(clubId, {
+      challengeTitle: dto.title?.trim() || null,
+      challengeDescription: dto.description?.trim() || null,
+      challengeTargetKm: dto.targetKm,
+      challengeStartsAt: dto.startsAt ? new Date(dto.startsAt) : null,
+      challengeEndsAt: dto.endsAt ? new Date(dto.endsAt) : null,
+    });
+
+    const updated = await this.requireClub(clubId);
+    return this.toChallenge(updated);
+  }
+
+  /* --------------------------- Imagens do clube ----------------------- */
+
+  /** Faz upload de capa ou logo do clube (somente o fundador). */
+  async setClubImage(
+    clubId: string,
+    userId: string,
+    kind: 'cover' | 'logo',
+    file: UploadedClubImage,
+  ): Promise<{ coverUrl?: string; logoUrl?: string }> {
+    const club = await this.requireClub(clubId);
+    const membership = await this.repository.findMembership(clubId, userId);
+
+    if (membership?.role !== 'OWNER' && club.creator.id !== userId) {
+      throw new ForbiddenException('Somente o fundador pode editar imagens do clube');
+    }
+
+    if (!file?.buffer) throw new BadRequestException('Nenhuma imagem foi enviada');
+
+    const extension = CLUB_IMAGE_EXTENSIONS[file.mimetype];
+    if (!extension) {
+      throw new BadRequestException('Formato inválido. Use JPG, PNG, WEBP ou GIF.');
+    }
+    if (file.size > MAX_CLUB_IMAGE_BYTES) {
+      throw new BadRequestException('A imagem deve ter no máximo 5 MB');
+    }
+
+    const directory = getUploadsDirectory('clubs');
+    mkdirSync(directory, { recursive: true });
+    const filename = `${randomUUID()}.${extension}`;
+    writeFileSync(join(directory, filename), file.buffer);
+
+    const url = `/uploads/clubs/${filename}`;
+    if (kind === 'cover') {
+      await this.repository.updateImages(clubId, { coverUrl: url });
+      return { coverUrl: url };
+    }
+    await this.repository.updateImages(clubId, { logoUrl: url });
+    return { logoUrl: url };
+  }
+
+  /** Adiciona um novo desafio coletivo (máx. 5 por clube, somente fundador). */
+  async addChallenge(clubId: string, userId: string, dto: CreateClubChallengeDto) {
+    const club = await this.requireClub(clubId);
+    const membership = await this.repository.findMembership(clubId, userId);
+
+    if (membership?.role !== 'OWNER' && club.creator.id !== userId) {
+      throw new ForbiddenException('Somente o fundador pode criar desafios');
+    }
+    if (!dto.targetKm || dto.targetKm <= 0) {
+      throw new BusinessRuleError('Meta em km deve ser maior que zero', 'INVALID_TARGET');
+    }
+
+    const count = await this.repository.countClubChallenges(clubId);
+    if (count >= MAX_CLUB_CHALLENGES) {
+      throw new BusinessRuleError(
+        `Limite de ${MAX_CLUB_CHALLENGES} desafios por clube atingido`,
+        'MAX_CHALLENGES',
+      );
+    }
+
+    await this.repository.createClubChallenge({
+      clubId,
+      title: dto.title?.trim() || 'Desafio coletivo',
+      description: dto.description?.trim() || null,
+      targetKm: dto.targetKm,
+      startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
+      endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
+    });
+
+    return this.getClub(clubId, userId);
+  }
+
+  async listChallenges(clubId: string) {
+    const rows: ClubChallengeRow[] =
+      (await this.repository.listClubChallenges?.(clubId)) ?? [];
+    return Promise.all(rows.map((row) => this.toChallengeRow(clubId, row)));
   }
 
   /* ------------------------------- Membros ----------------------------- */
@@ -182,8 +294,13 @@ export class ClubsService {
   }
 
   async createEvent(clubId: string, userId: string, dto: CreateClubEventDto) {
-    await this.requireClub(clubId);
-    await this.requireMembership(clubId, userId);
+    const club = await this.requireClub(clubId);
+    const membership = await this.repository.findMembership(clubId, userId);
+
+    // Somente o fundador pode agendar treinos/eventos.
+    if (membership?.role !== 'OWNER' && club.creator.id !== userId) {
+      throw new ForbiddenException('Somente o fundador pode agendar treinos');
+    }
 
     const event = await this.repository.createEvent({
       clubId,
@@ -301,6 +418,30 @@ export class ClubsService {
     return start;
   }
 
+  private async toChallengeRow(clubId: string, row: ClubChallengeRow) {
+    const now = new Date();
+    const since = row.startsAt ?? new Date(now.getFullYear(), now.getMonth(), 1);
+    const endsAt =
+      row.endsAt ?? new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    const until = endsAt > now ? now : endsAt;
+    const distanceMeters = await this.repository.sumMemberDistance(clubId, since, until);
+    const currentKm = Number((distanceMeters / 1000).toFixed(1));
+    const progressPercent = row.targetKm
+      ? Math.min(100, Math.round((currentKm / row.targetKm) * 100))
+      : 0;
+
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      currentKm,
+      targetKm: row.targetKm,
+      progressPercent,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+    };
+  }
+
   private async toChallenge(club: ClubRow) {
     const now = new Date();
     const startsAt =
@@ -355,3 +496,18 @@ export class ClubsService {
     };
   }
 }
+
+export interface UploadedClubImage {
+  buffer: Buffer;
+  mimetype: string;
+  size: number;
+}
+
+const MAX_CLUB_IMAGE_BYTES = 5 * 1024 * 1024;
+
+const CLUB_IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};

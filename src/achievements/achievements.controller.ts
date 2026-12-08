@@ -24,4 +24,10 @@ export class AchievementsController {
   challenges(@UserId() userId: string) {
     return this.service.getChallenges(userId);
   }
+
+  @Get('streak')
+  @ApiOperation({ summary: 'Ofensiva de dias consecutivos com atividade' })
+  streak(@UserId() userId: string) {
+    return this.service.getStreak(userId);
+  }
 }

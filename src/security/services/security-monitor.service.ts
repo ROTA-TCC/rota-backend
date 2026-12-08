@@ -4,6 +4,7 @@ import { eq, and } from 'drizzle-orm';
 import { MailService } from '../../mail/services/mail.service';
 import * as schema from '../../drizzle/schema';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { DRIZZLE } from '../../drizzle/drizzle.module';
 
 @Injectable()
 export class SecurityMonitorService {
@@ -11,7 +12,7 @@ export class SecurityMonitorService {
 
   constructor(
     private readonly mailService: MailService,
-    @Inject('DRIZZLE') private readonly db: NodePgDatabase<typeof schema>,
+    @Inject(DRIZZLE) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
   async monitorLogin(userId: string, userAgent: string, email: string): Promise<void> {

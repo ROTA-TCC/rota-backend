@@ -3,7 +3,10 @@ import { EntityNotFoundError } from '../../common/domain/errors/entity-not-found
 import { PaginationDto } from '../../social/dtos/pagination.dto';
 import {
   HistoryRange,
+  RankingChangesQueryDto,
+  RankingComparison,
   RankingEvolutionQueryDto,
+  RankingLeaderboardQueryDto,
   RankingPeriod,
   RankingQueryDto,
 } from '../dtos/ranking-queries.dto';
@@ -12,30 +15,94 @@ import {
   RankingRow,
 } from '../repositories/ranking.repository';
 import { PointsService, POINT_RULES } from './points.service';
+import { RankingCacheService } from './ranking-cache.service';
+
+const DAY_MS = 86_400_000;
 
 @Injectable()
 export class RankingService {
   constructor(
     private readonly repository: RankingRepository,
     private readonly pointsService: PointsService,
+    private readonly cache: RankingCacheService,
   ) {}
 
-  async leaderboard(query: RankingQueryDto, pagination: PaginationDto) {
+  async leaderboard(
+    query: RankingLeaderboardQueryDto,
+    pagination: PaginationDto,
+    viewerId?: string,
+  ) {
     const period = query.period ?? 'all';
+    const compare = query.compare ?? 'week';
+    const category = query.category ?? 'all';
+    const search = query.search?.trim() || undefined;
+    const limit = pagination.limit ?? 20;
+    const offset = pagination.offset ?? 0;
     const now = new Date();
     const since = this.periodStart(period, now);
-    const rows = await this.repository.leaderboard(
-      now,
-      since,
-      pagination.limit ?? 20,
-      pagination.offset ?? 0,
-    );
+    const comparisonSince = this.comparisonStart(period, compare, now);
 
-    return {
-      period,
-      since,
-      members: rows.map((row) => this.toMember(row)),
-    };
+    return this.cache.wrap(
+      [
+        'leaderboard',
+        period,
+        compare,
+        category,
+        search,
+        limit,
+        offset,
+        viewerId,
+      ],
+      async () => {
+        const rows = await this.repository.leaderboard(
+          now,
+          since,
+          limit,
+          offset,
+          { viewerId, category, search },
+        );
+        const previousRanks = await this.repository.ranksAt(
+          comparisonSince,
+          rows.map((row) => row.userId),
+        );
+
+        return {
+          period,
+          compare,
+          since,
+          comparisonSince,
+          category,
+          members: rows.map((row) =>
+            this.toMemberWithDelta(row, previousRanks.get(row.userId)),
+          ),
+        };
+      },
+    );
+  }
+
+  /** Quem mais avançou e quem mais perdeu posições na janela comparada. */
+  async changes(query: RankingChangesQueryDto) {
+    const period = query.period ?? 'all';
+    const compare = query.compare ?? 'period';
+    const limit = query.limit ?? 5;
+    const now = new Date();
+    const comparisonSince = this.comparisonStart(period, compare, now);
+
+    return this.cache.wrap(['changes', period, compare, limit], async () => {
+      const { up, down } = await this.repository.movers(
+        now,
+        comparisonSince,
+        limit,
+      );
+
+      return {
+        period,
+        compare,
+        since: comparisonSince,
+        up: up.map((row) => this.toMemberWithDelta(row, row.previousRank)),
+        down: down.map((row) => this.toMemberWithDelta(row, row.previousRank)),
+      };
+    });
   }
 
   /** Dados completos da tela "Evolução no Ranking" em uma única chamada. */
@@ -106,17 +173,25 @@ export class RankingService {
     const period = query.period ?? 'all';
     const now = new Date();
     const since = this.periodStart(period, now);
-    const position = await this.requirePosition(userId, now, since);
-    const neighbors = await this.neighbors(position.rank, now, since);
+    const comparisonSince = this.comparisonStart(period, 'period', now);
 
-    return {
-      period,
-      me: this.toMember(position),
-      rivals: {
-        ahead: neighbors.ahead ? this.toMember(neighbors.ahead) : null,
-        behind: neighbors.behind ? this.toMember(neighbors.behind) : null,
-      },
-    };
+    return this.cache.wrap(['me', userId, period], async () => {
+      const position = await this.requirePosition(userId, now, since);
+      const neighbors = await this.neighbors(position.rank, now, since);
+      const previousRanks = await this.repository.ranksAt(comparisonSince, [
+        userId,
+      ]);
+
+      return {
+        period,
+        comparisonSince,
+        me: this.toMemberWithDelta(position, previousRanks.get(userId)),
+        rivals: {
+          ahead: neighbors.ahead ? this.toMember(neighbors.ahead) : null,
+          behind: neighbors.behind ? this.toMember(neighbors.behind) : null,
+        },
+      };
+    });
   }
 
   async history(userId: string, range: HistoryRange) {
@@ -227,6 +302,9 @@ export class RankingService {
 
   private periodStart(period: RankingPeriod, now: Date): Date | null {
     if (period === 'all') return null;
+    if (period === 'year') {
+      return new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+    }
     if (period === 'month') {
       return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     }
@@ -236,6 +314,21 @@ export class RankingService {
     const weekday = start.getUTCDay() || 7;
     start.setUTCDate(start.getUTCDate() - weekday + 1);
     return start;
+  }
+
+  /** Instante de referência para "avançou/perdeu posições". */
+  private comparisonStart(
+    period: RankingPeriod,
+    compare: RankingComparison,
+    now: Date,
+  ): Date {
+    if (compare === 'day') return new Date(now.getTime() - DAY_MS);
+    if (compare === 'week') return this.periodStart('week', now) as Date;
+    if (compare === 'month') return this.periodStart('month', now) as Date;
+    // 'period': início da janela escolhida; para "all" usa os últimos 7 dias.
+    return (
+      this.periodStart(period, now) ?? new Date(now.getTime() - 7 * DAY_MS)
+    );
   }
 
   private buildSuggestions(needed: number, rivalAlias?: string) {
@@ -277,6 +370,25 @@ export class RankingService {
       avatarUrl: row.avatarUrl,
       points: row.points,
       positionLabel: this.ordinal(row.rank),
+    };
+  }
+
+  /** Membro com a variação de posição face ao instante de comparação. */
+  private toMemberWithDelta(row: RankingRow, previousRank?: number) {
+    const positionDelta = previousRank != null ? previousRank - row.rank : null;
+
+    return {
+      ...this.toMember(row),
+      previousRank: previousRank ?? null,
+      positionDelta,
+      direction:
+        positionDelta == null
+          ? ('new' as const)
+          : positionDelta > 0
+            ? ('up' as const)
+            : positionDelta < 0
+              ? ('down' as const)
+              : ('same' as const),
     };
   }
 }

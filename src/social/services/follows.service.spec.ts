@@ -19,7 +19,7 @@ describe('FollowsService', () => {
       listFollowers: jest.fn().mockResolvedValue([]),
       listFollowing: jest.fn().mockResolvedValue([]),
     };
-    service = new FollowsService(repository);
+    service = new FollowsService(repository, { emit: jest.fn() } as any);
   });
 
   it('segue um perfil e devolve o total de seguidores', async () => {

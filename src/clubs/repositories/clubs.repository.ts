@@ -80,6 +80,66 @@ export class ClubsRepository {
 
   /* ------------------------------ Membros ------------------------------ */
 
+  async updateChallenge(
+    clubId: string,
+    values: {
+      challengeTitle: string | null;
+      challengeDescription: string | null;
+      challengeTargetKm: number;
+      challengeStartsAt: Date | null;
+      challengeEndsAt: Date | null;
+    },
+  ): Promise<void> {
+    await this.db
+      .update(schema.clubs)
+      .set(values)
+      .where(eq(schema.clubs.id, clubId));
+  }
+
+  async updateImages(
+    clubId: string,
+    values: { coverUrl?: string; logoUrl?: string },
+  ): Promise<void> {
+    await this.db
+      .update(schema.clubs)
+      .set(values)
+      .where(eq(schema.clubs.id, clubId));
+  }
+
+  /* --------------------- Desafios coletivos (múltiplos) ---------------- */
+
+  async listClubChallenges(clubId: string): Promise<ClubChallengeRow[]> {
+    return this.db
+      .select()
+      .from(schema.clubChallenges)
+      .where(eq(schema.clubChallenges.clubId, clubId))
+      .orderBy(schema.clubChallenges.createdAt)
+      .limit(MAX_CLUB_CHALLENGES);
+  }
+
+  async countClubChallenges(clubId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(schema.clubChallenges)
+      .where(eq(schema.clubChallenges.clubId, clubId));
+    return Number(row?.count ?? 0);
+  }
+
+  async createClubChallenge(values: {
+    clubId: string;
+    title: string;
+    description: string | null;
+    targetKm: number;
+    startsAt: Date | null;
+    endsAt: Date | null;
+  }): Promise<ClubChallengeRow> {
+    const [row] = await this.db
+      .insert(schema.clubChallenges)
+      .values(values)
+      .returning();
+    return row;
+  }
+
   async findMembership(
     clubId: string,
     userId: string,
@@ -229,4 +289,17 @@ export class ClubsRepository {
       .limit(limit)
       .offset(offset);
   }
+}
+
+export const MAX_CLUB_CHALLENGES = 5;
+
+export interface ClubChallengeRow {
+  id: string;
+  clubId: string;
+  title: string;
+  description: string | null;
+  targetKm: number;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  createdAt: Date;
 }

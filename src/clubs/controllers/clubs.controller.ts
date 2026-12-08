@@ -5,18 +5,22 @@ import {
   Get,
   Param,
   Post,
+  UploadedFile,
   Query,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { UserId } from '../../auth/decorators/user-id.decorator';
 import { TransformInterceptor } from '../../common/interceptors/transform.interceptor';
 import { PaginationDto } from '../../social/dtos/pagination.dto';
 import { ClubsService } from '../services/clubs.service';
 import { CreateClubDto } from '../dtos/create-club.dto';
+import { CreateClubChallengeDto } from '../dtos/create-club-challenge.dto';
 import { CreateClubEventDto } from '../dtos/create-club-event.dto';
+import type { UploadedClubImage } from '../services/clubs.service';
 import { CreateClubPostDto } from '../dtos/create-club-post.dto';
 import { EventsQueryDto, LeaderboardQueryDto } from '../dtos/club-queries.dto';
 
@@ -49,6 +53,28 @@ export class ClubsController {
     return this.clubsService.getClub(clubId, viewerId);
   }
 
+  @Post(':clubId/challenges')
+  @ApiOperation({ summary: 'Adiciona um novo desafio coletivo (máx. 5, somente o fundador)' })
+  addChallenge(
+    @UserId() userId: string,
+    @Param('clubId') clubId: string,
+    @Body() dto: CreateClubChallengeDto,
+  ) {
+    return this.clubsService.addChallenge(clubId, userId, dto);
+  }
+
+  @Post(':clubId/challenge')
+  @ApiOperation({
+    summary: 'Cria/atualiza o desafio coletivo do clube (somente o fundador)',
+  })
+  setChallenge(
+    @UserId() userId: string,
+    @Param('clubId') clubId: string,
+    @Body() dto: CreateClubChallengeDto,
+  ) {
+    return this.clubsService.setChallenge(clubId, userId, dto);
+  }
+
   @Post(':clubId/join')
   @ApiOperation({ summary: 'Aderir ao clube (idempotente)' })
   join(@UserId() userId: string, @Param('clubId') clubId: string) {
@@ -59,6 +85,24 @@ export class ClubsController {
   @ApiOperation({ summary: 'Sair do clube' })
   leave(@UserId() userId: string, @Param('clubId') clubId: string) {
     return this.clubsService.leave(clubId, userId);
+  }
+
+  @Post(':clubId/logo')
+  @ApiOperation({ summary: 'Envia a foto de perfil (logo) do clube (multipart "file", somente fundador)' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } }, required: ['file'] } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  uploadLogo(@UserId() userId: string, @Param('clubId') clubId: string, @UploadedFile() file: UploadedClubImage) {
+    return this.clubsService.setClubImage(clubId, userId, 'logo', file);
+  }
+
+  @Post(':clubId/cover')
+  @ApiOperation({ summary: 'Envia o banner (capa) do clube (multipart "file", somente fundador)' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } }, required: ['file'] } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  uploadCover(@UserId() userId: string, @Param('clubId') clubId: string, @UploadedFile() file: UploadedClubImage) {
+    return this.clubsService.setClubImage(clubId, userId, 'cover', file);
   }
 
   @Post(':clubId/invite')
@@ -74,7 +118,7 @@ export class ClubsController {
   }
 
   @Post(':clubId/events')
-  @ApiOperation({ summary: 'Cria um treino/evento (somente membros)' })
+  @ApiOperation({ summary: 'Cria um treino/evento (somente o fundador)' })
   createEvent(
     @UserId() userId: string,
     @Param('clubId') clubId: string,

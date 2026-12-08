@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { randomInt, timingSafeEqual } from 'crypto';
 import { ITwoFactorStrategy } from '../../interfaces/two-factor-strategy.interface';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TwoFactorCodeGeneratedEvent } from '../../events/two-factor-code-generated.event';
@@ -10,8 +11,8 @@ export class EmailTwoFactorStrategy implements ITwoFactorStrategy {
   constructor(private readonly eventEmitter: EventEmitter2) {}
 
   async generateCode(): Promise<string> {
-    // Gera um código numérico de 6 dígitos
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    // Código numérico de 6 dígitos CRIPTO-aleatório (não Math.random).
+    return randomInt(100000, 1000000).toString();
   }
 
   async sendCode(userEmail: string, code: string): Promise<void> {
@@ -22,6 +23,10 @@ export class EmailTwoFactorStrategy implements ITwoFactorStrategy {
   }
 
   verifyCode(providedCode: string, storedCode: string): boolean {
-    return providedCode === storedCode;
+    // Comparação em TEMPO CONSTANTE (evita timing attacks).
+    const a = Buffer.from(String(providedCode));
+    const b = Buffer.from(String(storedCode));
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
   }
 }

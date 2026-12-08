@@ -44,7 +44,12 @@ export class AuthFacade {
       };
     }
 
-    const user = await this.userService.findByEmail(credentials.email);
+    // Reusa a MESMA resolução de identidade do login (e-mail OU alias, case-insensitive em e-mail).
+    const identifier = credentials.email.trim();
+    const user = await this.userService.findFirstByEmailOrAlias(
+      identifier.toLowerCase(),
+      identifier,
+    );
     if (!user) {
       throw new UnauthorizedException('E-mail ou senha inválidos');
     }

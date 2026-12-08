@@ -18,7 +18,7 @@ describe('LoginUserUseCase', () => {
         LoginUserUseCase,
         {
           provide: UsersService,
-          useValue: { findByEmail: jest.fn() },
+          useValue: { findFirstByEmailOrAlias: jest.fn() },
         },
         {
           provide: SecurityService,
@@ -50,7 +50,7 @@ describe('LoginUserUseCase', () => {
       password: 'hash',
       is2faEnabled: false,
     };
-    (usersService.findByEmail as jest.Mock).mockResolvedValue(user);
+    (usersService.findFirstByEmailOrAlias as jest.Mock).mockResolvedValue(user);
 
     const comparePassword = jest.spyOn(securityService, 'comparePassword');
 
@@ -67,6 +67,29 @@ describe('LoginUserUseCase', () => {
     );
   });
 
+  it('authenticates a user with username (alias) instead of email', async () => {
+    const credentials = { email: 'testuser', password: 'password123' };
+    const user = {
+      id: '1',
+      email: 'test@example.com',
+      alias: 'testuser',
+      password: 'hash',
+      is2faEnabled: false,
+    };
+    const findUser = jest
+      .spyOn(usersService, 'findFirstByEmailOrAlias')
+      .mockResolvedValue(user as any);
+
+    const result = await useCase.execute(
+      credentials,
+      '127.0.0.1',
+      'Mozilla/5.0',
+    );
+
+    expect(result).toEqual({ requires2fa: false });
+    expect(findUser).toHaveBeenCalledWith('testuser', 'testuser');
+  });
+
   it('returns a partial token when 2FA is enabled', async () => {
     const user = {
       id: '1',
@@ -74,7 +97,7 @@ describe('LoginUserUseCase', () => {
       password: 'hash',
       is2faEnabled: true,
     };
-    (usersService.findByEmail as jest.Mock).mockResolvedValue(user);
+    (usersService.findFirstByEmailOrAlias as jest.Mock).mockResolvedValue(user);
 
     const generateAndSendCode = jest.spyOn(
       twoFactorService,
@@ -101,7 +124,7 @@ describe('LoginUserUseCase', () => {
       password: null,
       is2faEnabled: false,
     };
-    (usersService.findByEmail as jest.Mock).mockResolvedValue(user);
+    (usersService.findFirstByEmailOrAlias as jest.Mock).mockResolvedValue(user as any);
 
     const comparePassword = jest.spyOn(securityService, 'comparePassword');
 

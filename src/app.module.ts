@@ -14,12 +14,15 @@ import { ProfileModule } from './profile/profile.module';
 import { RunsModule } from './runs/runs.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { SocialModule } from './social/social.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { SettingsModule } from './settings/settings.module';
 import { ClubsModule } from './clubs/clubs.module';
 import { RankingModule } from './ranking/ranking.module';
 import { AchievementsModule } from './achievements/achievements.module';
 import { RoutePoisModule } from './route-pois/route-pois.module';
 import { PlannedRoutesModule } from './planned-routes/planned-routes.module';
 import { HealthModule } from './health/health.module';
+import { SecurityModule } from './security/security.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 
@@ -76,6 +79,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
       },
     }),
     HealthModule,
+    SecurityModule,
     AuthModule,
     DrizzleModule,
     PaymentModule,
@@ -83,6 +87,8 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
     RunsModule,
     ActivitiesModule,
     SocialModule,
+    NotificationsModule,
+    SettingsModule,
     ClubsModule,
     RankingModule,
     AchievementsModule,

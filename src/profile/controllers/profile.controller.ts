@@ -57,10 +57,7 @@ export class ProfileController {
   @UseInterceptors(
     FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
   )
-  uploadAvatar(
-    @UserId() userId: string,
-    @UploadedFile() file: UploadedAvatar,
-  ) {
+  uploadAvatar(@UserId() userId: string, @UploadedFile() file: UploadedAvatar) {
     return this.avatarService.upload(userId, file);
   }
 

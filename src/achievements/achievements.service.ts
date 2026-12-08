@@ -3,6 +3,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { and, eq, gte, lte, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
+import { computeStreak, type StreakResult } from './streak.util';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -60,6 +61,8 @@ export class AchievementsService {
         return {
           id: goal.id,
           type: 'personal',
+          scope: goal.scope,
+          period: goal.period,
           title: `Meta ${goal.period === 'MONTH' ? 'mensal' : 'semanal'} (${goal.scope})`,
           targetWorkouts: target,
           completedWorkouts: completed,
@@ -121,5 +124,29 @@ export class AchievementsService {
       personal,
       clubs: clubChallenges.filter(Boolean),
     };
+  }
+
+  /** Ofensiva de dias consecutivos com atividade (gamificação). */
+  async getStreak(userId: string): Promise<StreakResult> {
+    const dayExpr = sql<string>`to_char(${schema.runs.startTime}::date, 'YYYY-MM-DD')`;
+
+    const [dayRows, today] = await Promise.all([
+      this.db
+        .selectDistinct({ day: dayExpr })
+        .from(schema.runs)
+        .where(eq(schema.runs.userId, userId))
+        .orderBy(dayExpr),
+      this.getCurrentDate(),
+    ]);
+
+    const days = dayRows.map((r) => r.day).filter(Boolean).sort();
+
+    return computeStreak(days, today);
+  }
+
+  private async getCurrentDate(): Promise<string> {
+    const result = await this.db.execute(sql`SELECT to_char(CURRENT_DATE, 'YYYY-MM-DD') AS today`);
+    const rows = ((result as unknown as { rows?: { today: string }[] }).rows ?? []) as { today: string }[];
+    return rows[0]?.today ?? new Date().toISOString().slice(0, 10);
   }
 }

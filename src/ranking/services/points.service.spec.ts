@@ -1,5 +1,6 @@
 import { PointsService, POINT_RULES } from './points.service';
 import { PointsRepository } from '../repositories/points.repository';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 describe('PointsService', () => {
   let repository: jest.Mocked<PointsRepository>;
@@ -23,7 +24,9 @@ describe('PointsService', () => {
       listClubsWithChallenge: jest.fn().mockResolvedValue([]),
       sumMemberDistance: jest.fn().mockResolvedValue(0),
     } as unknown as jest.Mocked<PointsRepository>;
-    service = new PointsService(repository);
+    service = new PointsService(repository, {
+      emit: jest.fn(),
+    } as unknown as EventEmitter2);
   });
 
   afterEach(() => {

@@ -16,7 +16,6 @@ RUN if [ -n "$NODE_AUTH_TOKEN" ]; then \
 COPY . .
 
 ENV DATABASE_URL="postgresql://postgres:postgres@localhost:5432/db"
-RUN pnpm prisma generate
 RUN pnpm run build
 
 RUN pnpm prune --prod --ignore-scripts
@@ -27,7 +26,6 @@ WORKDIR /usr/src/app
 
 COPY package.json pnpm-lock.yaml ./
 COPY --from=build /usr/src/app/dist ./dist
-COPY --from=build /usr/src/app/prisma ./prisma
 COPY --from=build /usr/src/app/node_modules ./node_modules
 
 # Avatares e imagens de publicações. Monte um volume persistente em produção.

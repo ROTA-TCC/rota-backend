@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PaginationDto } from '../../social/dtos/pagination.dto';
 import { PointsRepository } from '../repositories/points.repository';
+import { RANKING_POINTS_AWARDED } from '../ranking.events';
 import * as schema from '../../drizzle/schema';
 
 export const POINT_RULES = {
@@ -23,7 +25,10 @@ export interface ActivityAward {
 
 @Injectable()
 export class PointsService {
-  constructor(private readonly repository: PointsRepository) {}
+  constructor(
+    private readonly repository: PointsRepository,
+    private readonly events: EventEmitter2,
+  ) {}
 
   /** Pontua atividade, sequência semanal e desafios de clube de uma só vez. */
   async awardForActivity(input: ActivityAward) {
@@ -47,6 +52,9 @@ export class PointsService {
 
     await this.awardWeeklyStreak(input.userId, earnedAt);
     await this.awardCompletedChallenges(input.userId, earnedAt);
+
+    // Invalida o cache do ranking (posições e pontos mudaram).
+    this.events.emit(RANKING_POINTS_AWARDED, { userId: input.userId });
   }
 
   private activityPoints(

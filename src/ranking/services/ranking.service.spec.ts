@@ -1,6 +1,7 @@
 import { RankingService } from './ranking.service';
 import { PointsService } from './points.service';
 import { RankingRepository } from '../repositories/ranking.repository';
+import { RankingCacheService } from './ranking-cache.service';
 
 const at = (rank: number, alias: string, points: number) => ({
   userId: `user-${rank}`,
@@ -13,6 +14,7 @@ const at = (rank: number, alias: string, points: number) => ({
 describe('RankingService', () => {
   let repository: jest.Mocked<RankingRepository>;
   let points: jest.Mocked<PointsService>;
+  let cache: jest.Mocked<RankingCacheService>;
   let service: RankingService;
 
   beforeEach(() => {
@@ -25,6 +27,9 @@ describe('RankingService', () => {
           at(8, 'Samantha', 1850),
           at(9, 'Pedro', 1730),
         ]),
+      ranksAt: jest.fn().mockResolvedValue(new Map()),
+      movers: jest.fn().mockResolvedValue({ up: [], down: [] }),
+      viewerTraits: jest.fn().mockResolvedValue({ idade: null, genero: null }),
       findPosition: jest.fn((_userId: string, asOf: Date) =>
         Promise.resolve(
           asOf.getTime() < new Date('2026-09-22T00:00:00.000Z').getTime()
@@ -45,7 +50,10 @@ describe('RankingService', () => {
         },
       ]),
     } as unknown as jest.Mocked<PointsService>;
-    service = new RankingService(repository, points);
+    cache = {
+      wrap: jest.fn((_parts: any, compute: () => Promise<any>) => compute()),
+    } as unknown as jest.Mocked<RankingCacheService>;
+    service = new RankingService(repository, points, cache);
   });
 
   afterEach(() => {
@@ -104,6 +112,61 @@ describe('RankingService', () => {
       points: 1895,
       positionLabel: '7º',
     });
+  });
+
+  it('marca avanço e queda de posições face ao início da janela', async () => {
+    repository.ranksAt.mockResolvedValueOnce(
+      new Map([
+        ['user-7', 9],
+        ['user-8', 6],
+        ['user-9', 9],
+      ]),
+    );
+
+    const result = await service.leaderboard(
+      { period: 'week', compare: 'week' },
+      { limit: 20, offset: 0 },
+    );
+
+    expect(result.members[0]).toMatchObject({
+      rank: 7,
+      previousRank: 9,
+      positionDelta: 2,
+      direction: 'up',
+    });
+    expect(result.members[1]).toMatchObject({
+      rank: 8,
+      previousRank: 6,
+      positionDelta: -2,
+      direction: 'down',
+    });
+    expect(result.members[2]).toMatchObject({
+      rank: 9,
+      previousRank: 9,
+      positionDelta: 0,
+      direction: 'same',
+    });
+  });
+
+  it('separa quem subiu e quem desceu no período', async () => {
+    repository.movers.mockResolvedValueOnce({
+      up: [{ ...at(3, 'Ana', 900), previousRank: 10 }],
+      down: [{ ...at(9, 'Bruno', 120), previousRank: 2 }],
+    });
+
+    const result = await service.changes({ period: 'week', limit: 5 });
+
+    expect(result.up[0]).toMatchObject({
+      alias: 'Ana',
+      positionDelta: 7,
+      direction: 'up',
+    });
+    expect(result.down[0]).toMatchObject({
+      alias: 'Bruno',
+      positionDelta: -7,
+      direction: 'down',
+    });
+    expect(result.since).toEqual(new Date('2026-10-05T00:00:00.000Z'));
   });
 
   it('três meses gera três pontos no histórico', async () => {

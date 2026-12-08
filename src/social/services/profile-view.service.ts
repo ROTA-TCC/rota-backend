@@ -7,6 +7,7 @@ interface ProfileRow {
   peso: number | null;
   altura: number | null;
   idade: number | null;
+  genero: string | null;
   nivelDificuldade: string | null;
   avatarUrl: string | null;
   bio: string | null;
@@ -95,6 +96,7 @@ export class ProfileViewService {
     return includeContact
       ? {
           ...base,
+          genero: profile?.genero ?? null,
           fullName: profile?.fullName ?? null,
           phone: profile?.phone ?? null,
         }

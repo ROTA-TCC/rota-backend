@@ -80,7 +80,7 @@ describe('PostsService', () => {
       getPost: jest.fn().mockResolvedValue({ id: 'post-1' }),
       getByAuthor: jest.fn().mockResolvedValue([]),
     };
-    service = new PostsService(repository, feedService);
+    service = new PostsService(repository, feedService, { emit: jest.fn() } as any);
   });
 
   it('cria publicação de texto e devolve o card do feed', async () => {

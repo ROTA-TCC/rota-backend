@@ -170,6 +170,6 @@ describe('FeedService', () => {
     ]);
 
     const [card] = await service.getFeed('viewer-1', { scope: 'all' });
-    expect(card.activity.route).toBeNull();
+    expect(card.activity!.route).toBeNull();
   });
 });

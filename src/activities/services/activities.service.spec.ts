@@ -103,7 +103,7 @@ describe('ActivitiesService', () => {
   });
 
   it('usa meta padrão quando o usuário ainda não cadastrou uma', async () => {
-    repository.findGoal.mockResolvedValueOnce(null);
+    repository.findGoal.mockResolvedValueOnce(null as any);
     repository.countWorkouts.mockResolvedValueOnce(7);
 
     const progress = await service.getGoalProgress('user-1', {

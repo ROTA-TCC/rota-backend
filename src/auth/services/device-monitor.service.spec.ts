@@ -25,7 +25,7 @@ describe('DeviceMonitorService', () => {
   });
 
   it('should return true if device is unknown', async () => {
-    userRepository.findKnownDevice.mockResolvedValue(null);
+    userRepository.findKnownDevice.mockResolvedValue(null as any);
     const result = await service.isNewDevice('user-id', 'agent-string');
     expect(result).toBe(true);
     expect(userRepository.findKnownDevice).toHaveBeenCalled();

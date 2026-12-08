@@ -3,7 +3,6 @@ import { UsersService } from '../../users/services/users.service';
 import { SecurityService } from '../services/security.service';
 import { TwoFactorService } from '../services/two-factor.service';
 import type { LoginDto } from '@ROTA-TCC/types';
-import { Email } from '../../common/domain/value-objects/email.vo';
 import { Password } from '../../common/domain/value-objects/password.vo';
 
 @Injectable()
@@ -20,10 +19,14 @@ export class LoginUserUseCase {
     userAgent: string,
     deviceId?: string,
   ) {
-    const email = new Email(credentials.email);
+    const identifier = credentials.email.trim();
     const password = new Password(credentials.password);
 
-    const user = await this.userService.findByEmail(email.toString());
+    // Login aceita e-mail ou nome de usuário (alias).
+    const user = await this.userService.findFirstByEmailOrAlias(
+      identifier.toLowerCase(),
+      identifier,
+    );
 
     if (
       !user ||
