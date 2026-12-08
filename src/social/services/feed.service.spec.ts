@@ -123,18 +123,18 @@ describe('FeedService', () => {
     expect(cards[0].viewer.saved).toBe(true);
   });
 
-  it('mostra Pedalada quando a atividade é de bicicleta', async () => {
+  it('mostra o tipo de atividade a pé no card', async () => {
     repository.findFeedRows.mockResolvedValueOnce([
       {
         ...activityRow,
-        activity: { ...activityRow.activity!, sportType: 'BIKE' },
+        activity: { ...activityRow.activity!, sportType: 'TRAIL_RUN' },
       },
     ]);
 
     const [card] = await service.getFeed('viewer-1', { scope: 'all' });
     expect(card.activity).toMatchObject({
-      type: 'Pedalada',
-      sportType: 'BIKE',
+      type: 'Trail run',
+      sportType: 'TRAIL_RUN',
     });
   });
 

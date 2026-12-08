@@ -27,6 +27,7 @@ WORKDIR /usr/src/app
 COPY package.json pnpm-lock.yaml ./
 COPY --from=build /usr/src/app/dist ./dist
 COPY --from=build /usr/src/app/node_modules ./node_modules
+COPY --from=build /usr/src/app/assets ./assets
 
 # Avatares e imagens de publicações. Monte um volume persistente em produção.
 RUN mkdir -p /usr/src/app/uploads

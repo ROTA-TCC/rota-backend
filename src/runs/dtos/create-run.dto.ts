@@ -7,12 +7,17 @@ import {
   MaxLength,
   ValidateNested,
   Min,
+  IsIn,
 } from 'class-validator';
 import { Type, Expose } from 'class-transformer';
 import type {
   CreateRunDto as CreateRunInterface,
   TrackpointDto as TrackpointInterface,
 } from '@ROTA-TCC/types';
+import {
+  ACTIVITY_TYPES,
+  type ActivityType,
+} from '../../common/activity-types';
 
 export class TrackpointDto implements TrackpointInterface {
   @Expose({ name: 'latitude' })
@@ -39,6 +44,11 @@ export class TrackpointDto implements TrackpointInterface {
 }
 
 export class CreateRunDto implements CreateRunInterface {
+  /** Tipo da atividade a pé. Mantém `RUN` como padrão para clientes antigos. */
+  @IsOptional()
+  @IsIn(ACTIVITY_TYPES)
+  type?: ActivityType;
+
   @Expose({ name: 'start_time' })
   @IsDateString()
   startTime: string;

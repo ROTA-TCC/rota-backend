@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  activityTypeLabel,
+  type ActivityType,
+} from '../../common/activity-types';
+import {
   RunsRepository,
   StoredRun,
   StoredTrackpoint,
@@ -14,7 +18,7 @@ import {
 
 export interface RunDetails {
   id: string;
-  type: 'RUN' | 'BIKE';
+  type: ActivityType;
   title: string;
   location: { name: string | null; imageUrl: string | null };
   startTime: Date;
@@ -57,7 +61,7 @@ export class GetRunDetailsUseCase {
     return {
       id: run.id,
       type: run.type,
-      title: run.title ?? (run.type === 'BIKE' ? 'Pedalada' : 'Corrida'),
+      title: run.title ?? activityTypeLabel(run.type),
       location: {
         name: run.locationName,
         imageUrl: run.locationImageUrl,

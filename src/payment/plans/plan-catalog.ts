@@ -32,7 +32,7 @@ export interface PaidPlanDefinition {
 
 export const PLAN_BENEFITS: Record<Plan, string[]> = {
   GRATIS: [
-    'Registro de corridas e pedaladas',
+    'Registro de atividades a pé',
     'Publicações no feed e nos clubes',
     'Metas e desafios essenciais',
   ],

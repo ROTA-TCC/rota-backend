@@ -8,7 +8,7 @@ import {
   Min,
 } from 'class-validator';
 
-export const GOAL_SCOPES = ['ALL', 'RUN', 'BIKE'] as const;
+export const GOAL_SCOPES = ['ALL', 'RUN'] as const;
 export const GOAL_PERIODS = ['WEEK', 'MONTH'] as const;
 
 export class CreateGoalDto {

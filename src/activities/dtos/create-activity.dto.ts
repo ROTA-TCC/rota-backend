@@ -1,12 +1,21 @@
 import {
   IsDateString,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   Min,
 } from 'class-validator';
+import {
+  ACTIVITY_TYPES,
+  type ActivityType,
+} from '../../common/activity-types';
 
 export class CreateActivityDto {
+  @IsOptional()
+  @IsIn(ACTIVITY_TYPES)
+  type?: ActivityType;
+
   @IsDateString()
   startTime: string;
 
@@ -28,5 +37,3 @@ export class CreateActivityDto {
 }
 
 export class CreateRunActivityDto extends CreateActivityDto {}
-
-export class CreateCyclingActivityDto extends CreateActivityDto {}

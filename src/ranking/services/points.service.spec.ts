@@ -52,20 +52,20 @@ describe('PointsService', () => {
     });
   });
 
-  it('pontua pedalada por quilômetro', async () => {
+  it('pontua trail run por quilômetro com as regras de corrida a pé', async () => {
     await service.awardForActivity({
       userId: 'user-1',
-      activityId: 'bike-1',
-      type: 'BIKE',
+      activityId: 'trail-run-1',
+      type: 'TRAIL_RUN',
       distanceMeters: 18000,
       averagePace: null,
       startTime: new Date('2026-10-10T07:00:00.000Z'),
     });
 
     expect(repository.award.mock.calls[0][0]).toMatchObject({
-      reason: 'BIKE',
-      points: 18,
-      description: 'Pedalada (18,0 km)',
+      reason: 'RUN',
+      points: 72,
+      description: 'Trail run (18,0 km)',
     });
   });
 

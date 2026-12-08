@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { activityTypeLabel } from '../../common/activity-types';
+import type { ActivityType } from '../../common/activity-types';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../drizzle/schema';
 import {
@@ -136,8 +138,8 @@ export class FeedService {
     }
   }
 
-  private sportLabel(sportType: 'RUN' | 'BIKE'): string {
-    return sportType === 'BIKE' ? 'Pedalada' : 'Corrida';
+  private sportLabel(sportType: ActivityType): string {
+    return activityTypeLabel(sportType);
   }
 
   private formatDuration(seconds: number): string {

@@ -3,11 +3,17 @@ import { RunsController } from './controllers/runs.controller';
 import { RunsRepository } from './repositories/runs.repository';
 import { CreateRunUseCase } from './use-cases/create-run.use-case';
 import { GetRunDetailsUseCase } from './use-cases/get-run-details.use-case';
+import { GetRunFlyoverUseCase } from './flyover/get-run-flyover.use-case';
 import { RankingModule } from '../ranking/ranking.module';
 
 @Module({
   imports: [RankingModule],
   controllers: [RunsController],
-  providers: [RunsRepository, CreateRunUseCase, GetRunDetailsUseCase],
+  providers: [
+    RunsRepository,
+    CreateRunUseCase,
+    GetRunDetailsUseCase,
+    GetRunFlyoverUseCase,
+  ],
 })
 export class RunsModule {}

@@ -37,6 +37,31 @@ export class SocialRepository {
   /* Posts                                                               */
   /* ------------------------------------------------------------------ */
 
+  /** Visibilidade padrão das atividades do usuário (`privacy.activityVisibility.visibility`). */
+  async getActivityVisibility(
+    userId: string,
+  ): Promise<'public' | 'friends' | 'private'> {
+    const [row] = await this.db
+      .select()
+      .from(schema.userSettings)
+      .where(eq(schema.userSettings.userId, userId))
+      .limit(1);
+    const settings = (row?.settings ?? {}) as Record<string, unknown>;
+
+    // Frontend grava `privacy.activityVisibility` = { visibility, leaderboards, shareLiveRoute }.
+    const activity = settings['privacy.activityVisibility'];
+    let value: unknown = null;
+    if (typeof activity === 'object' && activity !== null) {
+      value = (activity as { visibility?: unknown }).visibility;
+    } else if (activity === 'public' || activity === 'private' || activity === 'friends') {
+      value = activity;
+    }
+
+    return value === 'public' || value === 'private' || value === 'friends'
+      ? value
+      : 'friends';
+  }
+
   async createPost(values: typeof schema.posts.$inferInsert): Promise<PostRow> {
     const [row] = await this.db.insert(schema.posts).values(values).returning();
     return row;
@@ -156,7 +181,7 @@ export class SocialRepository {
           eq(schema.follows.followerId, options.viewerId),
         ),
       )
-      .where(options.where ?? sql`true`)
+      .where(and(options.where ?? sql`true`, this.visibilityFilter(options.viewerId)))
       .orderBy(desc(schema.posts.createdAt))
       .limit(options.limit)
       .offset(options.offset);
@@ -223,6 +248,18 @@ export class SocialRepository {
     }
 
     return conditions.length ? and(...conditions)! : sql`true`;
+  }
+
+  /** Filtro de privacidade da atividade (`public` | `friends` | `private`). */
+  private visibilityFilter(viewerId: string): SQL {
+    const own = eq(schema.posts.userId, viewerId);
+    const publicPost = eq(schema.posts.visibility, 'public');
+    const friendsPost = and(
+      eq(schema.posts.visibility, 'friends'),
+      isNotNull(schema.follows.id),
+    )!;
+    // private: somente o autor.
+    return sql`(${own} OR ${publicPost} OR ${friendsPost})`;
   }
 
   async findSavedRows(

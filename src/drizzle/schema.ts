@@ -14,6 +14,10 @@ import {
 } from 'drizzle-orm/pg-core';
 import { geometry } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import {
+  ACTIVITY_TYPES,
+  type ActivityType,
+} from '../common/activity-types';
 
 export const planEnum = pgEnum('Plan', ['GRATIS', 'PRO']);
 export type Plan = (typeof planEnum.enumValues)[number];
@@ -47,10 +51,10 @@ export type OAuthProvider = (typeof oauthProviderEnum.enumValues)[number];
 export const clubRoleEnum = pgEnum('ClubRole', ['OWNER', 'MEMBER']);
 export type ClubRole = (typeof clubRoleEnum.enumValues)[number];
 
-export const activityTypeEnum = pgEnum('ActivityType', ['RUN', 'BIKE']);
-export type ActivityType = (typeof activityTypeEnum.enumValues)[number];
+export const activityTypeEnum = pgEnum('ActivityType', [...ACTIVITY_TYPES]);
+export type { ActivityType };
 
-export const goalScopeEnum = pgEnum('GoalScope', ['ALL', 'RUN', 'BIKE']);
+export const goalScopeEnum = pgEnum('GoalScope', ['ALL', 'RUN']);
 export type GoalScope = (typeof goalScopeEnum.enumValues)[number];
 
 export const goalPeriodEnum = pgEnum('GoalPeriod', ['WEEK', 'MONTH']);
@@ -58,7 +62,6 @@ export type GoalPeriod = (typeof goalPeriodEnum.enumValues)[number];
 
 export const pointReasonEnum = pgEnum('PointReason', [
   'RUN',
-  'BIKE',
   'STREAK',
   'CHALLENGE',
 ]);
@@ -486,6 +489,11 @@ export const posts = pgTable(
       .$type<string[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
+    /**
+     * Visibilidade da atividade/publicação (`privacy.activityVisibility.visibility`).
+     * `public` | `friends` | `private`. Default `friends`.
+     */
+    visibility: text('visibility').notNull().default('friends'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },

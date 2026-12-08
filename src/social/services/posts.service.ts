@@ -60,12 +60,16 @@ export class PostsService {
       await this.assertRunIsOwned(dto.runId, userId);
     }
 
+    const visibility =
+      (await this.repository.getActivityVisibility?.(userId)) ?? 'friends';
+
     const post = await this.repository.createPost({
       userId,
       runId: dto.runId ?? null,
       content,
       imageUrls,
       videoUrls,
+      visibility,
     });
 
     this.eventEmitter.emit(SocialEvent.PostCreated, {

@@ -4,8 +4,11 @@ import { CreateActivityDto } from '../dtos/create-activity.dto';
 import { CreateGoalDto, GoalQueryDto, GOAL_PERIODS } from '../dtos/goal.dto';
 import { PaginationDto } from '../../social/dtos/pagination.dto';
 import { PointsService } from '../../ranking/services/points.service';
+import {
+  activityTypeLabel,
+  type ActivityType,
+} from '../../common/activity-types';
 
-type ActivityType = 'RUN' | 'BIKE';
 type GoalPeriod = (typeof GOAL_PERIODS)[number];
 
 interface ActivityRow {
@@ -29,11 +32,7 @@ export class ActivitiesService {
   /* ----------------------------- Atividades --------------------------- */
 
   async createRun(userId: string, dto: CreateActivityDto) {
-    return this.create(userId, 'RUN', dto);
-  }
-
-  async createCycling(userId: string, dto: CreateActivityDto) {
-    return this.create(userId, 'BIKE', dto);
+    return this.create(userId, dto.type ?? 'RUN', dto);
   }
 
   async getLatestRun(userId: string) {
@@ -41,29 +40,40 @@ export class ActivitiesService {
     return row ? this.toActivity(row) : null;
   }
 
-  async getLatestCycling(userId: string) {
-    const row = await this.repository.findLatestByType(userId, 'BIKE');
-    return row ? this.toActivity(row) : null;
-  }
-
   async listRuns(userId: string, pagination: PaginationDto) {
-    const rows = await this.repository.listByType(
+    const rows = await this.repository.listRuns(
       userId,
-      'RUN',
       pagination.limit ?? 20,
       pagination.offset ?? 0,
     );
     return rows.map((row) => this.toActivity(row));
   }
 
-  async listCycling(userId: string, pagination: PaginationDto) {
-    const rows = await this.repository.listByType(
-      userId,
-      'BIKE',
-      pagination.limit ?? 20,
-      pagination.offset ?? 0,
+  /**
+   * Frequência cardíaca real registrada nos últimos `days` dias.
+   * Retorna apenas atividades com `averageHeartRate` medida e persistida;
+   * nenhum dado sintético. Agregação por dia fica a cargo do cliente
+   * (fuso horário local do usuário).
+   */
+  async getHeartRateRuns(userId: string, days = 7) {
+    const totalDays = Math.min(
+      Math.max(Number.isFinite(days) ? Math.floor(days) : 7, 1),
+      30,
     );
-    return rows.map((row) => this.toActivity(row));
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - (totalDays - 1));
+
+    const rows = await this.repository.findHeartRateRunsSince(userId, start);
+
+    return rows.map((row) => ({
+      id: row.id,
+      startTime: row.startTime.toISOString(),
+      averageHeartRate: row.averageHeartRate as number,
+      durationSeconds: row.durationSeconds ?? 0,
+      title: row.title ?? null,
+      type: row.type ?? 'RUN',
+    }));
   }
 
   /** Dados prontos para os cards da tela "Gravar". */
@@ -101,9 +111,8 @@ export class ActivitiesService {
   }
 
   async getSummary(userId: string) {
-    const [run, cycling, goal] = await Promise.all([
+    const [run, goal] = await Promise.all([
       this.repository.findLatestByType(userId, 'RUN'),
-      this.repository.findLatestByType(userId, 'BIKE'),
       this.getGoalProgress(userId, { scope: 'ALL', period: 'MONTH' }),
     ]);
     const now = new Date();
@@ -115,13 +124,8 @@ export class ActivitiesService {
           id: 'running',
           type: 'RUN' as const,
           name: 'Corrida',
+          trackingType: 'RUN',
           last: this.toLast(run, now),
-        },
-        {
-          id: 'cycling',
-          type: 'BIKE' as const,
-          name: 'Pedalada',
-          last: this.toLast(cycling, now),
         },
       ],
     };
@@ -257,7 +261,7 @@ export class ActivitiesService {
     return {
       id: row.id,
       sportType: row.type,
-      name: this.sportLabel(row.type),
+      name: activityTypeLabel(row.type),
       startTime: row.startTime,
       endTime: row.endTime,
       durationSeconds: row.durationSeconds,
@@ -284,10 +288,6 @@ export class ActivitiesService {
       day,
       summary: `${day} • ${activity.distanceLabel}`,
     };
-  }
-
-  private sportLabel(type: ActivityType): string {
-    return type === 'BIKE' ? 'Pedalada' : 'Corrida';
   }
 
   private relativeDay(date: Date, now: Date): string {

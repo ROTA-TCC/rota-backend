@@ -113,6 +113,20 @@
       "when": 1796603059553,
       "tag": "0015_blue_leech",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796690460872,
+      "tag": "0016_equal_union_jack",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796696984814,
+      "tag": "0017_flashy_sunspot",
+      "breakpoints": true
     }
   ]
 }

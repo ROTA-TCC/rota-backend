@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { SQL, and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { SQL, and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
 
@@ -16,6 +16,29 @@ export class ActivitiesRepository {
   async create(values: typeof schema.runs.$inferInsert) {
     const [row] = await this.db.insert(schema.runs).values(values).returning();
     return row;
+  }
+
+  /** Atividades com frequência cardíaca média real registrada desde `since`. */
+  async findHeartRateRunsSince(userId: string, since: Date) {
+    return this.db
+      .select({
+        id: schema.runs.id,
+        type: schema.runs.type,
+        title: schema.runs.title,
+        startTime: schema.runs.startTime,
+        durationSeconds: schema.runs.durationSeconds,
+        averageHeartRate: schema.runs.averageHeartRate,
+      })
+      .from(schema.runs)
+      .where(
+        and(
+          eq(schema.runs.userId, userId),
+          gte(schema.runs.startTime, since),
+          sql`${schema.runs.averageHeartRate} is not null`,
+          sql`${schema.runs.averageHeartRate} > 0`,
+        ),
+      )
+      .orderBy(asc(schema.runs.startTime));
   }
 
   async findTodayRuns(userId: string) {
@@ -61,12 +84,7 @@ export class ActivitiesRepository {
     return row ?? null;
   }
 
-  async listByType(
-    userId: string,
-    type: ActivityType,
-    limit: number,
-    offset: number,
-  ) {
+  async listRuns(userId: string, limit: number, offset: number) {
     return this.db
       .select({
         id: schema.runs.id,
@@ -79,7 +97,7 @@ export class ActivitiesRepository {
         calories: schema.runs.calories,
       })
       .from(schema.runs)
-      .where(and(eq(schema.runs.userId, userId), eq(schema.runs.type, type)))
+      .where(eq(schema.runs.userId, userId))
       .orderBy(desc(schema.runs.startTime))
       .limit(limit)
       .offset(offset);

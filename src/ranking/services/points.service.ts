@@ -4,12 +4,12 @@ import { PaginationDto } from '../../social/dtos/pagination.dto';
 import { PointsRepository } from '../repositories/points.repository';
 import { RANKING_POINTS_AWARDED } from '../ranking.events';
 import * as schema from '../../drizzle/schema';
+import { activityTypeLabel } from '../../common/activity-types';
 
 export const POINT_RULES = {
   RUN_PER_KM: 4,
   RUN_FAST_BONUS: 10,
   RUN_TEMPO_BONUS: 30,
-  BIKE_PER_KM: 1,
   STREAK: 25,
   CHALLENGE: 50,
 } as const;
@@ -34,7 +34,6 @@ export class PointsService {
   async awardForActivity(input: ActivityAward) {
     const earnedAt = new Date(input.startTime);
     const points = this.activityPoints(
-      input.type,
       input.distanceMeters,
       input.averagePace,
     );
@@ -42,7 +41,7 @@ export class PointsService {
     if (points > 0) {
       await this.repository.award({
         userId: input.userId,
-        reason: input.type,
+        reason: 'RUN',
         points,
         sourceId: input.activityId,
         description: this.activityDescription(input.type, input.distanceMeters),
@@ -58,16 +57,11 @@ export class PointsService {
   }
 
   private activityPoints(
-    type: schema.ActivityType,
     distanceMeters: number,
     averagePace: number | null,
   ): number {
     const km = distanceMeters / 1000;
     if (km <= 0) return 0;
-
-    if (type === 'BIKE') {
-      return Math.max(1, Math.round(km * POINT_RULES.BIKE_PER_KM));
-    }
 
     const pace = averagePace ?? Infinity;
     const bonus =
@@ -87,9 +81,9 @@ export class PointsService {
       'pt-BR',
       { minimumFractionDigits: 1, maximumFractionDigits: 1 },
     );
-    return type === 'BIKE'
-      ? `Pedalada (${km} km)`
-      : `Corrida Matinal (${km} km)`;
+    return type === 'RUN'
+      ? `Corrida Matinal (${km} km)`
+      : `${activityTypeLabel(type)} (${km} km)`;
   }
 
   /** +25 pontos na primeira atividade de uma semana que sucede outra ativa. */

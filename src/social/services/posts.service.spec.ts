@@ -94,6 +94,7 @@ describe('PostsService', () => {
       content: 'Treino leve',
       imageUrls: [],
       videoUrls: [],
+      visibility: 'friends',
     });
     expect(feedService.getPost).toHaveBeenCalledWith('owner', 'post-1');
   });
@@ -109,6 +110,7 @@ describe('PostsService', () => {
       content: null,
       imageUrls: ['/uploads/posts/foto-1.jpg'],
       videoUrls: [],
+      visibility: 'friends',
     });
   });
 
@@ -123,6 +125,7 @@ describe('PostsService', () => {
       content: null,
       imageUrls: [],
       videoUrls: ['/uploads/posts/video-1.mp4'],
+      visibility: 'friends',
     });
   });
 

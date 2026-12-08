@@ -93,8 +93,17 @@ export class RankingRepository {
         .leftJoin(totals, eq(schema.users.id, totals.userId))
         .leftJoin(schema.profiles, eq(schema.profiles.userId, schema.users.id))
         // Sem isso, usuários criados depois de `asOf` apareceriam no passado com 0 pt.
-        .where(lte(schema.users.createdAt, asOf))
+        .where(and(lte(schema.users.createdAt, asOf), this.leaderboardsEnabled()))
     );
+  }
+
+  /** Opt-out `privacy.activityVisibility.leaderboards=false`. */
+  private leaderboardsEnabled(): SQL {
+    return sql`COALESCE((
+      SELECT us.settings -> 'privacy.activityVisibility' ->> 'leaderboards'
+      FROM ${schema.userSettings} us
+      WHERE us.user_id = ${schema.users.id}
+    ), 'true') <> 'false'`;
   }
 
   /** Ranking global. `since` filtra a janela; `asOf` permite posições históricas. */

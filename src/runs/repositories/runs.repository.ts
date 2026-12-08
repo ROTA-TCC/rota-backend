@@ -3,6 +3,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DRIZZLE } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
+import type { ActivityType } from '../../common/activity-types';
 import { RunTrackpointLike, toLineStringWkt } from '../utils/run-details.util';
 
 type RunInsert = typeof schema.runs.$inferInsert;
@@ -14,7 +15,7 @@ export type CreateRunData = Omit<RunInsert, 'routeGeometry'> & {
 export interface StoredRun {
   id: string;
   userId: string;
-  type: 'RUN' | 'BIKE';
+  type: ActivityType;
   title: string | null;
   locationName: string | null;
   locationImageUrl: string | null;

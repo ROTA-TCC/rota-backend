@@ -1,3 +1,5 @@
+import type { ActivityType } from '../../common/activity-types';
+
 export interface FeedAuthor {
   id: string;
   alias: string;
@@ -7,7 +9,7 @@ export interface FeedAuthor {
 
 export interface FeedActivity {
   id: string;
-  sportType: 'RUN' | 'BIKE';
+  sportType: ActivityType;
   startTime: Date;
   endTime: Date;
   durationSeconds: number;

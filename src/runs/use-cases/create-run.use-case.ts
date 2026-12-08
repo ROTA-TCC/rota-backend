@@ -29,7 +29,7 @@ export class CreateRunUseCase {
     const run = await this.runsRepository.create(
       {
         userId,
-        type: 'RUN',
+        type: dto.type ?? 'RUN',
         startTime: new Date(dto.startTime),
         endTime: new Date(dto.endTime),
         durationSeconds: dto.durationSeconds,
@@ -50,7 +50,7 @@ export class CreateRunUseCase {
     await this.pointsService.awardForActivity({
       userId,
       activityId: run.id,
-      type: 'RUN',
+      type: dto.type ?? 'RUN',
       distanceMeters: run.distanceMeters,
       averagePace: run.averagePace,
       startTime: run.startTime,

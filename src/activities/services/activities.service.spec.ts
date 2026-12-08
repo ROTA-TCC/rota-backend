@@ -13,9 +13,9 @@ const runRow = {
   calories: 420,
 };
 
-const bikeRow = {
-  id: 'bike-1',
-  type: 'BIKE' as const,
+const trailRunRow = {
+  id: 'trail-run-1',
+  type: 'TRAIL_RUN' as const,
   startTime: new Date('2026-10-07T07:00:00.000Z'),
   endTime: new Date('2026-10-07T07:40:00.000Z'),
   durationSeconds: 2400,
@@ -33,9 +33,9 @@ describe('ActivitiesService', () => {
     repository = {
       create: jest.fn().mockResolvedValue(runRow),
       findLatestByType: jest.fn((_userId: string, type: string) =>
-        Promise.resolve(type === 'RUN' ? runRow : bikeRow),
+        Promise.resolve(type === 'RUN' ? runRow : trailRunRow),
       ),
-      listByType: jest.fn().mockResolvedValue([runRow]),
+      listRuns: jest.fn().mockResolvedValue([runRow]),
       findGoal: jest.fn().mockResolvedValue({
         id: 'goal-1',
         userId: 'user-1',
@@ -74,19 +74,15 @@ describe('ActivitiesService', () => {
       summary: 'Ontem • 5,2 km',
       distanceKm: 5.2,
     });
-    expect(summary.sports[1].last).toMatchObject({
-      day: 'Há 3 dias',
-      summary: 'Há 3 dias • 18,0 km',
-      distanceKm: 18,
-    });
   });
 
-  it('cria pedalada como atividade de movimento com type BIKE', async () => {
+  it('cria trail run como atividade a pé com type TRAIL_RUN', async () => {
     repository.create.mockResolvedValueOnce(
-      bikeRow as Awaited<ReturnType<ActivitiesRepository['create']>>,
+      trailRunRow as Awaited<ReturnType<ActivitiesRepository['create']>>,
     );
 
-    const result = await service.createCycling('user-1', {
+    const result = await service.createRun('user-1', {
+      type: 'TRAIL_RUN',
       startTime: '2026-10-07T07:00:00.000Z',
       endTime: '2026-10-07T07:40:00.000Z',
       durationSeconds: 2400,
@@ -96,10 +92,13 @@ describe('ActivitiesService', () => {
 
     expect(repository.create.mock.calls[0][0]).toMatchObject({
       userId: 'user-1',
-      type: 'BIKE',
+      type: 'TRAIL_RUN',
       distanceMeters: 18000,
     });
-    expect(result).toMatchObject({ sportType: 'BIKE', name: 'Pedalada' });
+    expect(result).toMatchObject({
+      sportType: 'TRAIL_RUN',
+      name: 'Trail run',
+    });
   });
 
   it('usa meta padrão quando o usuário ainda não cadastrou uma', async () => {
@@ -121,7 +120,7 @@ describe('ActivitiesService', () => {
 
   it('salva a meta com a janela do período informado', async () => {
     await service.createGoal('user-1', {
-      scope: 'BIKE',
+      scope: 'RUN',
       period: 'MONTH',
       targetWorkouts: 10,
     });
@@ -129,7 +128,7 @@ describe('ActivitiesService', () => {
     const goalValues = repository.upsertGoal.mock.calls[0][0];
     expect(goalValues).toMatchObject({
       userId: 'user-1',
-      scope: 'BIKE',
+      scope: 'RUN',
       period: 'MONTH',
       targetWorkouts: 10,
     });
