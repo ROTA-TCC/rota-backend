@@ -60,6 +60,12 @@ async function bootstrap() {
           styleSrc: [`'self'`, `'unsafe-inline'`],
           imgSrc: [`'self'`, 'data:', 'validator.swagger.io'],
           scriptSrc: [`'self'`, `'unsafe-inline'`, 'https:'],
+          frameSrc: [
+            `'self'`,
+            'https://www.google.com',
+            'https://maps.google.com',
+            'about:blank',
+          ],
         },
       },
     }),

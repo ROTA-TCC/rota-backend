@@ -23,6 +23,7 @@ import { RoutePoisModule } from './route-pois/route-pois.module';
 import { PlannedRoutesModule } from './planned-routes/planned-routes.module';
 import { MapOverlaysModule } from './map-overlays/map-overlays.module';
 import { HealthModule } from './health/health.module';
+import { LocationSharingModule } from './location-sharing/location-sharing.module';
 import { SecurityModule } from './security/security.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
@@ -96,6 +97,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
     RoutePoisModule,
     PlannedRoutesModule,
     MapOverlaysModule,
+    LocationSharingModule,
   ],
   providers: [
     {

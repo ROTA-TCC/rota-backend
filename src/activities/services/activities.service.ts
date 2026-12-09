@@ -187,12 +187,15 @@ export class ActivitiesService {
     const period = query.period ?? 'MONTH';
     const goal = await this.repository.findGoal(userId, scope, period);
 
-    // Sem meta cadastrada, usa uma referência padrão para a tela não ficar vazia.
+    // Sem meta cadastrada (ou com meta inválida), usa uma referência padrão para a tela não ficar vazia.
     const window = goal
       ? { startsAt: goal.startsAt, endsAt: goal.endsAt }
       : this.window(period);
+    const defaultTargetWorkouts = period === 'MONTH' ? 35 : 7;
     const targetWorkouts =
-      goal?.targetWorkouts ?? (period === 'MONTH' ? 35 : 7);
+      goal?.targetWorkouts != null && goal.targetWorkouts > 0
+        ? goal.targetWorkouts
+        : defaultTargetWorkouts;
     const completedWorkouts = await this.repository.countWorkouts(
       userId,
       scope,

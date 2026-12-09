@@ -118,6 +118,32 @@ describe('ActivitiesService', () => {
     });
   });
 
+  it('não aceita meta salva com quantidade inválida', async () => {
+    repository.findGoal.mockResolvedValueOnce({
+      id: 'goal-invalid',
+      userId: 'user-1',
+      scope: 'ALL',
+      period: 'MONTH',
+      targetWorkouts: 0,
+      startsAt: new Date('2026-10-01T00:00:00.000Z'),
+      endsAt: new Date('2026-10-31T23:59:59.999Z'),
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+    });
+    repository.countWorkouts.mockResolvedValueOnce(0);
+
+    const progress = await service.getGoalProgress('user-1', {
+      scope: 'ALL',
+      period: 'MONTH',
+    });
+
+    expect(progress).toMatchObject({
+      targetWorkouts: 35,
+      completedWorkouts: 0,
+      remainingWorkouts: 35,
+      progressPercent: 0,
+    });
+  });
+
   it('salva a meta com a janela do período informado', async () => {
     await service.createGoal('user-1', {
       scope: 'RUN',
